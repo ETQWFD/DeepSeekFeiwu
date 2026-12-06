@@ -33,6 +33,7 @@ import com.shuochen.local.QqBot;
 import com.shuochen.util.AppLog;
 import com.shuochen.util.Avatar;
 import com.shuochen.util.Config;
+import com.shuochen.util.CloudSync;
 import com.shuochen.util.GitHubAuth;
 import com.shuochen.util.PetStore;
 import com.shuochen.util.PlazaStore;
@@ -214,6 +215,10 @@ public class SettingsUi {
         // 账户与订阅：默认普通账户，订阅暂未开放
         clickableCard(root, "ic_personal", "账户与订阅", "普通账户",
                 () -> nav(SubscriptionActivity.class));
+        clickableCard(root, "ic_qqbot", "加入群聊", "QQ 群 1078799843",
+                this::openQqGroup);
+        clickableCard(root, "ic_cloud", "云同步", CloudSync.status(host),
+                () -> nav(LoginActivity.class));
 
         // 更多功能入口卡片：点击跳转到独立页面，展示 8 个进阶功能
         clickableCard(root, "ic_fold", T.get(host, "settings_more_features"),
@@ -640,6 +645,19 @@ public class SettingsUi {
             View c = body.getChildAt(n - 1);
             c.setClickable(true);
             c.setOnClickListener(v -> onClick.run());
+        }
+    }
+
+    private void openQqGroup() {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=ruv46De5daebjG3LfNOnZWfphRcbM_eO"
+                    + "&authKey=dRU%2FaGAKzZn3OsgGW0fCX8jlWPd4GR1PWc9IFDOdflaNbeoLyeNKfUhNTxqcVCQA"
+                    + "&noverify=0&group_code=1078799843"));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            host.startActivity(i);
+        } catch (Exception e) {
+            ToastUtil.show(host, "about_open_fail");
         }
     }
 

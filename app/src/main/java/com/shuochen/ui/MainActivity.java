@@ -171,6 +171,13 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private Api.SseHandle currentStream = null;
     private boolean processing = false;
 
+    /** 云端登录/恢复后刷新本地会话列表 */
+    private final BroadcastReceiver cloudReloadReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            try { loadConversations(); } catch (Throwable ignored) { }
+        }
+    };
+
     /** QQ 机器人后台跑完一轮后刷新会话列表/当前会话 */
     private final BroadcastReceiver qqbotReceiver = new BroadcastReceiver() {
         @Override public void onReceive(android.content.Context ctx, Intent intent) {
@@ -178,10 +185,12 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             long convId = intent.getLongExtra("conv_id", 0L);
             loadConversations();
             // 导入完成：直接切到刚导入的会话，用户不用在长列表里翻找
-            if (com.shuochen.util.DeepSeekImporter.ACTION_IMPORTED.equals(intent.getAction())
-                    && convId > 0 && !processing) {
-                selectConversation(convId);
-                return;
+            if (com.shuochen.util.DeepSeekImporter.ACTION_IMPORTED.equals(intent.getAction())) {
+                com.shuochen.util.CloudSync.requestSync(MainActivity.this);
+                if (convId > 0 && !processing) {
+                    selectConversation(convId);
+                    return;
+                }
             }
             if (convId > 0 && convId == currentConvId && !processing) {
                 renderLocalHistory(LocalStore.get(MainActivity.this).listMessages(convId));
@@ -472,11 +481,23 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         assets.into(findViewById(R.id.offlineIcon), "ic_offline");
         T.onReady(() -> chatAdapter.notifyDataSetChanged());
 
+        // 首次启动展示云同步登录页；用户可直接返回，继续游客使用。
+        try {
+            android.content.SharedPreferences once = getSharedPreferences("cloud_login_once", MODE_PRIVATE);
+            if (!com.shuochen.util.CloudSync.isLoggedIn(this) && !once.getBoolean("shown", false)) {
+                once.edit().putBoolean("shown", true).apply();
+                startActivity(new Intent(this, LoginActivity.class));
+            }
+        } catch (Throwable ignored) { }
+
         // QQ 机器人回合结束广播（同包，禁止外部伪造）
         try {
             IntentFilter f = new IntentFilter(com.shuochen.local.QqBot.ACTION_TURN_DONE);
             f.addAction(com.shuochen.util.DeepSeekImporter.ACTION_IMPORTED);
             androidx.core.content.ContextCompat.registerReceiver(this, qqbotReceiver, f,
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+            androidx.core.content.ContextCompat.registerReceiver(this, cloudReloadReceiver,
+                    new IntentFilter("com.shuochen.CLOUD_RELOADED"),
                     androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         } catch (Throwable ignored) { }
 
@@ -1714,6 +1735,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         hideKeyboard();
         clearPendingImage();
         chatAdapter.addUserImage(content, img, userMsgId);
+        com.shuochen.util.CloudSync.requestSync(this);
         chatAdapter.addAssistant(deepThinking);   // 固化发起时的深度思考状态，"正在处理"图标据此稳定显示
         setProcessing(true);
         forceScrollBottom();
@@ -1846,6 +1868,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 com.shuochen.util.Speaker.finish(this);
                 setProcessing(false);
                 closeStream();
+                com.shuochen.util.CloudSync.requestSync(this);
                 break;
             }
             case "error": {
@@ -4569,6 +4592,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             for (Long id : ids) liveSnapshots.remove(id);
             exitSelectionMode();
             loadConversations();
+            com.shuochen.util.CloudSync.requestSync(this);
             ToastUtil.show(this, "已删除 " + ids.size() + " 个对话");
         });
     }
@@ -4741,6 +4765,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             showConfirmCentered(T.get(this, "conv_delete_title"), T.fmt(this, "conv_delete_body", c.title), () -> {
                 LocalStore.get(this).deleteConversation(c.id);
                 loadConversations();
+                com.shuochen.util.CloudSync.requestSync(this);
                 if (currentConvId == c.id) selectConversation(0);
             });
         }));
@@ -5018,12 +5043,19 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         }
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        // 进入后台时兜底同步一次：设置里改完 AI 配置、或最后一条消息尚未触发同步时也能上云。
+        try { com.shuochen.util.CloudSync.requestSync(this); } catch (Throwable ignored) { }
+    }
+
     @Override protected void onDestroy() {
         try { com.shuochen.util.CommandSessionManager.get(this).removeListener(cmdSessionListener); } catch (Throwable ignored) { }
         try { if (cmdSessionDialog != null && cmdSessionDialog.isShowing()) cmdSessionDialog.dismiss(); } catch (Throwable ignored) { }
         cmdSessionDialog = null;
         try { LocalEngine.unsubscribeAll(globalEventListener); } catch (Throwable ignored) { }
         try { unregisterReceiver(qqbotReceiver); } catch (Throwable ignored) { }
+        try { unregisterReceiver(cloudReloadReceiver); } catch (Throwable ignored) { }
         // 清理待执行的 UI Runnable，避免 Activity 销毁后回调更新已失效的视图
         try { handler.removeCallbacksAndMessages(null); } catch (Throwable ignored) { }
         try { inputBarHandler.removeCallbacksAndMessages(null); } catch (Throwable ignored) { }

@@ -8,7 +8,9 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.shuochen.api.Models;
 
 import java.util.ArrayList;
@@ -165,6 +167,119 @@ public final class LocalStore {
             cur.close();   // 查询/读取异常时也要关闭游标，避免锁库
         }
         return out;
+    }
+
+    /** 导出全部会话/文件夹/消息，供云端同步使用（含用户图片 data URL）。 */
+    public String exportCloudJson() {
+        JsonObject root = new JsonObject();
+        root.addProperty("version", 1);
+        root.addProperty("exported_at", System.currentTimeMillis());
+
+        JsonArray folders = new JsonArray();
+        Cursor fc = db.rawQuery("SELECT id, name FROM folders ORDER BY id ASC", null);
+        try {
+            while (fc.moveToNext()) {
+                JsonObject o = new JsonObject();
+                o.addProperty("id", fc.getLong(0));
+                o.addProperty("name", fc.getString(1));
+                folders.add(o);
+            }
+        } finally { fc.close(); }
+        root.add("folders", folders);
+
+        JsonArray convs = new JsonArray();
+        Cursor cc = db.rawQuery("SELECT id, title, folder_id, pinned, created_at FROM conversations ORDER BY id ASC", null);
+        try {
+            while (cc.moveToNext()) {
+                JsonObject c = new JsonObject();
+                long cid = cc.getLong(0);
+                c.addProperty("id", cid);
+                c.addProperty("title", cc.getString(1));
+                c.addProperty("folder_id", cc.getLong(2));
+                c.addProperty("pinned", cc.getInt(3) != 0);
+                c.addProperty("created_at", cc.getLong(4));
+                JsonArray msgs = new JsonArray();
+                Cursor mc = db.rawQuery("SELECT role, content, image, tools, status, created_at FROM messages WHERE conv_id=? ORDER BY id ASC", new String[]{String.valueOf(cid)});
+                try {
+                    while (mc.moveToNext()) {
+                        JsonObject m = new JsonObject();
+                        m.addProperty("role", mc.getString(0));
+                        m.addProperty("content", mc.getString(1));
+                        String img = mc.getString(2);
+                        if (img != null && !img.isEmpty()) m.addProperty("image", img);
+                        String tools = mc.getString(3);
+                        if (tools != null && !tools.isEmpty()) {
+                            try { m.add("tools", JsonParser.parseString(tools)); } catch (Throwable ignored) {}
+                        }
+                        m.addProperty("status", mc.getString(4));
+                        m.addProperty("created_at", mc.getLong(5));
+                        msgs.add(m);
+                    }
+                } finally { mc.close(); }
+                c.add("messages", msgs);
+                convs.add(c);
+            }
+        } finally { cc.close(); }
+        root.add("conversations", convs);
+        return root.toString();
+    }
+
+    /** 用云端快照整体替换本地数据；用于登录/跨设备恢复。 */
+    public void replaceCloudJson(String json) {
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        db.beginTransaction();
+        try {
+            db.delete("messages", null, null);
+            db.delete("conversations", null, null);
+            db.delete("folders", null, null);
+
+            java.util.Map<Long, Long> folderMap = new java.util.HashMap<>();
+            JsonArray folders = root.has("folders") && root.get("folders").isJsonArray()
+                    ? root.getAsJsonArray("folders") : new JsonArray();
+            for (JsonElement e : folders) {
+                if (!e.isJsonObject()) continue;
+                JsonObject o = e.getAsJsonObject();
+                long old = o.has("id") ? o.get("id").getAsLong() : 0;
+                ContentValues v = new ContentValues();
+                v.put("name", o.has("name") ? o.get("name").getAsString() : "文件夹");
+                v.put("created_at", System.currentTimeMillis());
+                long nid = db.insert("folders", null, v);
+                if (old > 0) folderMap.put(old, nid);
+            }
+
+            JsonArray convs = root.has("conversations") && root.get("conversations").isJsonArray()
+                    ? root.getAsJsonArray("conversations") : new JsonArray();
+            for (JsonElement e : convs) {
+                if (!e.isJsonObject()) continue;
+                JsonObject o = e.getAsJsonObject();
+                ContentValues cv = new ContentValues();
+                cv.put("title", o.has("title") ? o.get("title").getAsString() : "新对话");
+                cv.put("pinned", o.has("pinned") && o.get("pinned").getAsBoolean() ? 1 : 0);
+                long oldFolder = o.has("folder_id") ? o.get("folder_id").getAsLong() : 0;
+                cv.put("folder_id", folderMap.containsKey(oldFolder) ? folderMap.get(oldFolder) : 0);
+                cv.put("created_at", o.has("created_at") ? o.get("created_at").getAsLong() : System.currentTimeMillis());
+                long cid = db.insert("conversations", null, cv);
+                if (cid <= 0) continue;
+                JsonArray msgs = o.has("messages") && o.get("messages").isJsonArray()
+                        ? o.getAsJsonArray("messages") : new JsonArray();
+                for (JsonElement me : msgs) {
+                    if (!me.isJsonObject()) continue;
+                    JsonObject m = me.getAsJsonObject();
+                    ContentValues mv = new ContentValues();
+                    mv.put("conv_id", cid);
+                    mv.put("role", m.has("role") ? m.get("role").getAsString() : "user");
+                    mv.put("content", m.has("content") && !m.get("content").isJsonNull() ? m.get("content").getAsString() : "");
+                    mv.put("image", m.has("image") && !m.get("image").isJsonNull() ? m.get("image").getAsString() : null);
+                    mv.put("tools", m.has("tools") && !m.get("tools").isJsonNull() ? m.get("tools").toString() : null);
+                    mv.put("status", m.has("status") ? m.get("status").getAsString() : "done");
+                    mv.put("created_at", m.has("created_at") ? m.get("created_at").getAsLong() : System.currentTimeMillis());
+                    db.insert("messages", null, mv);
+                }
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     // ---------------- folders ----------------

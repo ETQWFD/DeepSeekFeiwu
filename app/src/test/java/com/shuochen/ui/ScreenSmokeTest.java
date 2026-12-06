@@ -35,6 +35,13 @@ public class ScreenSmokeTest {
     }
 
     @Test
+    public void loginActivityBuilds() {
+        Activity a = Robolectric.buildActivity(LoginActivity.class).setup().get();
+        assertNotNull(a);
+        assertFalse(a.isFinishing());
+    }
+
+    @Test
     public void subscriptionActivityBuilds() {
         Activity a = Robolectric.buildActivity(SubscriptionActivity.class).setup().get();
         assertNotNull(a);

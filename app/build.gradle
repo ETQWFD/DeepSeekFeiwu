@@ -14,8 +14,8 @@ android {
         applicationId "com.shuochen"
         minSdk 24
         targetSdk 34
-        versionCode 23
-        versionName "deepseek_feiwu_V5.17"
+        versionCode 24
+        versionName "deepseek_feiwu_V5.18"
         // 内置 AI 只从本机 local.properties 注入，不写入公开源码/仓库。
         // local.properties 已在 .gitignore 中排除。
         def lp = new Properties()
@@ -24,6 +24,9 @@ android {
         buildConfigField "String", "BUILTIN_AI_BASE", "\"${(lp.getProperty('BUILTIN_AI_BASE') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
         buildConfigField "String", "BUILTIN_AI_KEY", "\"${(lp.getProperty('BUILTIN_AI_KEY') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
         buildConfigField "String", "BUILTIN_AI_MODEL", "\"${(lp.getProperty('BUILTIN_AI_MODEL') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
+        buildConfigField "String", "CLOUD_GITHUB_TOKEN", "\"${(lp.getProperty('CLOUD_GITHUB_TOKEN') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
+        buildConfigField "String", "CLOUD_REPO_OWNER", "\"${(lp.getProperty('CLOUD_REPO_OWNER') ?: 'ETQWFD')}\""
+        buildConfigField "String", "CLOUD_REPO_NAME", "\"${(lp.getProperty('CLOUD_REPO_NAME') ?: 'DeepSeekFeiwu-Cloud')}\""
         multiDexEnabled true
         vectorDrawables.useSupportLibrary = true
         // 同时打包 64 位与 32 位原生库：armeabi-v7a 设备也能安装并本地推理

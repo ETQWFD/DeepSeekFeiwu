@@ -202,11 +202,24 @@ public class AboutActivity extends AppCompatActivity {
                 openDeepPage(PrivacyActivity.class)));
         listBody.addView(divider());
         listBody.addView(clickableRow("开源许可", this::showLicenses));
+        listBody.addView(divider());
+        listBody.addView(clickableRow("加入群聊（QQ 群 1078799843）", this::openQqGroup));
 
         // 交错淡入入场：标题 → 品牌 → 列表卡片
         playIntro(shell, header, brand, listCard);
 
         return shell;
+    }
+
+    private void openQqGroup() {
+        try {
+            startActivity(new Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=ruv46De5daebjG3LfNOnZWfphRcbM_eO"
+                    + "&authKey=dRU%2FaGAKzZn3OsgGW0fCX8jlWPd4GR1PWc9IFDOdflaNbeoLyeNKfUhNTxqcVCQA"
+                    + "&noverify=0&group_code=1078799843")));
+        } catch (Exception e) {
+            ToastUtil.show(ctx, "about_open_fail");
+        }
     }
 
     /** 软件内展示双 MIT 许可：本项目 + 上游 StRCode。 */
