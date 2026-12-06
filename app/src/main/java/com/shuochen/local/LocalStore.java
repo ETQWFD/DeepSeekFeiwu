@@ -241,6 +241,7 @@ public final class LocalStore {
                 JsonObject o = e.getAsJsonObject();
                 long old = o.has("id") ? o.get("id").getAsLong() : 0;
                 ContentValues v = new ContentValues();
+                if (old > 0) v.put("id", old);
                 v.put("name", o.has("name") ? o.get("name").getAsString() : "文件夹");
                 v.put("created_at", System.currentTimeMillis());
                 long nid = db.insert("folders", null, v);
@@ -253,6 +254,8 @@ public final class LocalStore {
                 if (!e.isJsonObject()) continue;
                 JsonObject o = e.getAsJsonObject();
                 ContentValues cv = new ContentValues();
+                long oldConv = o.has("id") ? o.get("id").getAsLong() : 0;
+                if (oldConv > 0) cv.put("id", oldConv);
                 cv.put("title", o.has("title") ? o.get("title").getAsString() : "新对话");
                 cv.put("pinned", o.has("pinned") && o.get("pinned").getAsBoolean() ? 1 : 0);
                 long oldFolder = o.has("folder_id") ? o.get("folder_id").getAsLong() : 0;
