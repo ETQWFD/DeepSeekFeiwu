@@ -28,7 +28,7 @@
 
 - APK：`deepseek_feiwu_V5.18.apk`
 - 大小：约 164 MB
-- MD5：`2aa312749638bd74feb1cc051bf05ed3`
-- SHA-256：`510f06f90203d51e4659beca0a616264e6afa53db23b97eb5df06dc32026e847`
+- MD5：`f99a7fe629b029ee16c97bc20761f4b2`
+- SHA-256：`30c86afd847280c0118925d286838718c0bbd6dd471db2a8f9ed54479580773a`
 - 单测：111 tests / 0 failures
 - 签名：Android debug keystore（可直接安装）
