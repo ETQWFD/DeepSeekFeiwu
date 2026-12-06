@@ -36,6 +36,9 @@ public class ScreenSmokeTest {
 
     @Test
     public void loginActivityBuilds() {
+        android.content.Context c = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        com.shuochen.util.LicenseStore.accept(c);
+        com.shuochen.util.CloudSync.logout(c);
         Activity a = Robolectric.buildActivity(LoginActivity.class).setup().get();
         assertNotNull(a);
         assertFalse(a.isFinishing());

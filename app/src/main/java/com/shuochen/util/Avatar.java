@@ -28,7 +28,7 @@ public final class Avatar {
         iv.setTag(R.id.remote_icon, ICON);
         Bitmap hit = RemoteAssets.get().cached(ICON);
         if (hit != null) { apply(iv, hit); return; }
-        iv.setImageResource(R.drawable.icon_bg);   // 圆形占位，加载完成后替换
+        iv.setImageResource(R.drawable.user_avatar);   // 默认用户图标，联网后再换成远程头像
         RemoteAssets.get().bitmap(iv.getContext(), ICON, bmp -> {
             if (bmp == null || !ICON.equals(iv.getTag(R.id.remote_icon))) return;
             apply(iv, bmp);

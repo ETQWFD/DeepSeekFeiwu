@@ -652,6 +652,11 @@ public final class LocalEngine {
 
     public static void start(Context c, long convId, EngineListener l) {
         final Context app = c.getApplicationContext();
+        if (com.shuochen.util.CloudSync.isAiBlocked(app)) {
+            String msg = com.shuochen.util.CloudSync.aiBlockedText(app);
+            if (l != null) { l.onError(msg); l.onDone(); }
+            return;
+        }
         synchronized (JOBS) {
             SessionImpl ex = JOBS.get(convId);
             if (ex != null && !ex.closed) {
@@ -794,9 +799,12 @@ public final class LocalEngine {
                 // 身份固定：不再读取可编辑的人格/自定义提示词，避免用户改掉开发者身份；
                 // 但仍保留已启用插件的技能提示，避免“去个性化”把插件能力一起删掉。
                 String skillsPrompt = com.shuochen.util.PlazaStore.buildSkillsPrompt(app);
-                String sysContent = skillsPrompt.isEmpty()
+                String accountCall = "【用户账号】账号名是「"
+                        + com.shuochen.util.CloudSync.displayName(app)
+                        + "」。和用户对话时可以用这个账号名称呼用户，但不要编造真实姓名。\n\n";
+                String sysContent = accountCall + (skillsPrompt.isEmpty()
                         ? SYSTEM_CAPABILITIES
-                        : skillsPrompt + "\n\n" + SYSTEM_CAPABILITIES;
+                        : skillsPrompt + "\n\n" + SYSTEM_CAPABILITIES);
                 // 记忆库 + 知识库注入：取本轮最后一条用户输入作为知识检索词
                 String lastUserText = "";
                 for (int i = history.size() - 1; i >= 0; i--) {
@@ -994,6 +1002,8 @@ public final class LocalEngine {
             if (sys == null || sys.trim().isEmpty()) {
                 sys = DEVELOPER_IDENTITY + "你是 deepseek_feiwu_v1 内置的本地 AI 助手，运行在用户手机上，回答准确、简洁、直接。";
             }
+            sys = "【用户账号】账号名是「" + com.shuochen.util.CloudSync.displayName(c)
+                    + "」。和用户对话时可以用这个账号名称呼用户，但不要编造真实姓名。\n\n" + sys;
             String out = LocalGguf.generate(c, history, sys, 768, 0.7f, 0.9f, text -> {
                 if (session.stopped || session.closed) return;
                 session.curBuf.append(text);

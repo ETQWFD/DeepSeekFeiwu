@@ -120,6 +120,18 @@
                     android:layout_gravity="bottom"
                     android:orientation="vertical">
 
+                <!-- 待发送文件卡片（显示文件名、大小、移除按钮） -->
+                <FrameLayout
+                    android:id="@+id/pendingFileHost"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/input_bar_margin_h"
+                    android:layout_marginEnd="@dimen/input_bar_margin_h"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/pending_image_bg"
+                    android:padding="12dp"
+                    android:visibility="gone" />
+
                 <!-- 待发送图片卡片（与输入栏同侧留白、同卡片风格，悬浮于输入栏上方） -->
                 <FrameLayout
                     android:id="@+id/pendingImageHost"
@@ -263,7 +275,31 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <!-- 从右往左：第一个是发送键，第二个是图片按钮 -->
+                <!-- 从右往左：发送键、图片、拍照、文件 -->
+                <ImageButton
+                    android:id="@+id/btnFile"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="发送文件"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_attach"
+                    app:tint="@color/text_secondary" />
+
+                <ImageButton
+                    android:id="@+id/btnCamera"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="拍照"
+                    android:padding="7dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_camera"
+                    app:tint="@color/text_secondary" />
+
                 <ImageButton
                     android:id="@+id/btnImage"
                     android:layout_width="36dp"

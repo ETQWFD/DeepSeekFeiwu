@@ -48,16 +48,20 @@ public final class CloudSync {
     public static final long DELETE_COOL_MS = 7L * 24 * 60 * 60 * 1000;
 
     private static final String PREFS = "cloud_sync";
+    private static final String PREFS_LOCAL = "account_local";
+    private static final String K_LOCAL_HASH = "hash";
     private static final String K_EMAIL = "email";
     private static final String K_HASH = "hash";
     private static final String K_KEY = "key";
     private static final String K_LAST = "last_sync";
     private static final String K_DELETE_DUE = "delete_due";
+    private static final String K_NAME = "name";
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(45, TimeUnit.SECONDS)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(180, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build();
     private static final ScheduledExecutorService SYNC = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "cloud-sync");
@@ -91,6 +95,60 @@ public final class CloudSync {
         return sp(c).getString(K_EMAIL, "");
     }
 
+    /** 账号名称：新用户默认“deepseek废物_第N个用户”，可修改。 */
+    public static String name(Context c) {
+        String n = sp(c).getString(K_NAME, "");
+        if (n == null) n = "";
+        n = n.trim();
+        if (!n.isEmpty()) return n;
+        String e = email(c);
+        if (e == null || e.isEmpty()) return "你";
+        int at = e.indexOf('@');
+        String fallback = at > 0 ? e.substring(0, at) : e;
+        fallback = fallback.trim();
+        return fallback.isEmpty() ? "你" : fallback;
+    }
+
+    /** 供 AI 称呼的名字；与账号名称一致。 */
+    public static String displayName(Context c) {
+        return name(c);
+    }
+
+    /** 修改账号名称，并立即写入云端 profile/index。 */
+    public static void rename(Context c, String newName) throws Exception {
+        requireLogin(c);
+        String n = newName == null ? "" : newName.trim();
+        if (n.isEmpty()) throw new Exception("名称不能为空");
+        if (n.length() > 24) throw new Exception("名称最多 24 个字符");
+        String dir = userDir(c);
+        JsonObject p = readProfile(c, dir);
+        p.addProperty("name", n);
+        p.addProperty("name_updated_at", System.currentTimeMillis());
+        putText(c, dir + "profile.json", p.toString(), "rename account");
+        sp(c).edit().putString(K_NAME, n).apply();
+        upsertIndex(c, email(c), sp(c).getString(K_HASH, ""), deleteDue(c));
+    }
+
+    /** 账号在 accounts.json 里的序号，用于默认名称；找不到返回 1。 */
+    private static int indexPosition(String email) throws Exception {
+        String text = getText("accounts.json");
+        if (text == null || text.trim().isEmpty()) return 1;
+        try {
+            JsonElement e = JsonParser.parseString(text);
+            if (!e.isJsonArray()) return 1;
+            JsonArray arr = e.getAsJsonArray();
+            for (int i = 0; i < arr.size(); i++) {
+                if (arr.get(i).isJsonObject()
+                        && email.equalsIgnoreCase(opt(arr.get(i).getAsJsonObject(), "email"))) {
+                    return i + 1;
+                }
+            }
+            return arr.size() + 1;
+        } catch (Throwable ignored) {
+            return 1;
+        }
+    }
+
     public static String status(Context c) {
         if (!isConfigured()) return "未配置云仓库";
         if (!isLoggedIn(c)) return "未登录";
@@ -106,6 +164,15 @@ public final class CloudSync {
 
     public static boolean isDeletePending(Context c) {
         return deleteDue(c) > 0;
+    }
+
+    /** 注销冷静期内禁止使用 AI；取消注销后解除。 */
+    public static boolean isAiBlocked(Context c) {
+        return isDeletePending(c);
+    }
+
+    public static String aiBlockedText(Context c) {
+        return "你的账号正在注销冷静期，暂时不能使用 AI。\n\n请到「设置 → 账户与云同步」点击「取消注销」，取消后即可继续使用。";
     }
 
     public static long deleteDue(Context c) {
@@ -125,9 +192,39 @@ public final class CloudSync {
     }
 
     public static void logout(Context c) {
+        // 记住本机数据属于哪个账号；换账号登录时清掉旧数据，避免串号。
+        try {
+            c.getSharedPreferences(PREFS_LOCAL, Context.MODE_PRIVATE).edit()
+                    .putString(K_LOCAL_HASH, sp(c).getString(K_HASH, "")).apply();
+        } catch (Throwable ignored) { }
         // 退出时清掉本机头像，避免下一个账号登录后短暂看到上一个账号的头像。
         try { Config.setAvatar(c, ""); } catch (Throwable ignored) { }
         sp(c).edit().clear().apply();
+    }
+
+    private static void clearLocalForAccountSwitch(Context c) {
+        try {
+            LocalStore.get(c).replaceCloudJson("{\"version\":1,\"folders\":[],\"conversations\":[]}");
+        } catch (Throwable ignored) { }
+        try {
+            Config.setApiBase(c, "");
+            Config.setApiKey(c, "");
+            Config.setModel(c, "");
+            Config.setAvatar(c, "");
+        } catch (Throwable ignored) { }
+    }
+
+    private static boolean ownerDiff(Context c, String hash) {
+        String old = c.getSharedPreferences(PREFS_LOCAL, Context.MODE_PRIVATE)
+                .getString(K_LOCAL_HASH, "");
+        return old != null && !old.isEmpty() && !old.equals(hash);
+    }
+
+    private static void rememberOwner(Context c, String hash) {
+        try {
+            c.getSharedPreferences(PREFS_LOCAL, Context.MODE_PRIVATE).edit()
+                    .putString(K_LOCAL_HASH, hash).apply();
+        } catch (Throwable ignored) { }
     }
 
     /** 登录；不存在则自动注册。网络与加解密都在当前线程执行，调用方需放在后台线程。 */
@@ -147,6 +244,12 @@ public final class CloudSync {
         Result r = new Result();
         r.email = email;
         if (profile == null) {
+            // 防止网络抖动/索引可见但资料暂时读不到时，误把老账号注册成新号。
+            if (indexHasEmail(email)) {
+                throw new Exception("检测到该邮箱已注册，但云端资料暂时读取失败，请稍后重试，不要重新注册");
+            }
+            // 新账号从空白数据开始，避免把上一台设备/上一个账号的聊天带给新用户。
+            clearLocalForAccountSwitch(c);
             register(c, email, password, hash, dir);
             r.isNew = true;
         } else {
@@ -154,7 +257,17 @@ public final class CloudSync {
             String verifier = opt(profile, "verifier");
             if (salt.isEmpty() || verifier.isEmpty()) throw new Exception("云端账号资料损坏");
             if (!sha256Hex(salt + ":" + password).equals(verifier)) throw new Exception("密码不正确");
+            if (ownerDiff(c, hash)) clearLocalForAccountSwitch(c);
 
+            String cloudName = opt(profile, "name");
+            if (cloudName.isEmpty()) {
+                cloudName = "deepseek废物_第" + indexPosition(email) + "个用户";
+                try {
+                    profile.addProperty("name", cloudName);
+                    putText(c, dir + "profile.json", profile.toString(), "migrate account name");
+                } catch (Throwable ignored) { }
+            }
+            sp(c).edit().putString(K_NAME, cloudName).apply();
             long due = optLong(profile, "delete_due_at", 0);
             if (due > 0 && System.currentTimeMillis() >= due) {
                 deleteUser(c, dir);
@@ -179,10 +292,11 @@ public final class CloudSync {
             }
             String encAi = getText(dir + "ai.enc");
             if (encAi != null && !encAi.trim().isEmpty()) applyAi(c, decrypt(encAi, key));
-            else syncAi(c, key, dir);
+            else { try { syncAi(c, key, dir); } catch (Throwable ignored) { } }
             applyAvatar(c, dir, profile);
         }
         r.conversations = LocalStore.get(c).listConversations().size();
+        rememberOwner(c, hash);
         sp(c).edit().putLong(K_LAST, System.currentTimeMillis()).apply();
         return r;
     }
@@ -193,8 +307,11 @@ public final class CloudSync {
         rnd.nextBytes(salt);
         int iter = 60000;
         byte[] key = deriveKey(password, salt, iter);
+        int seq = indexPosition(email);
+        String defaultName = "deepseek废物_第" + seq + "个用户";
         JsonObject profile = new JsonObject();
         profile.addProperty("email", email);
+        profile.addProperty("name", defaultName);
         profile.addProperty("email_masked", mask(email));
         profile.addProperty("salt", Base64.encodeToString(salt, Base64.NO_WRAP));
         profile.addProperty("verifier", sha256Hex(Base64.encodeToString(salt, Base64.NO_WRAP) + ":" + password));
@@ -204,11 +321,13 @@ public final class CloudSync {
         profile.addProperty("version", 2);
         putText(c, dir + "profile.json", profile.toString(), "create user " + hash.substring(0, 8));
         putText(c, dir + "chats.enc", encrypt(LocalStore.get(c).exportCloudJson(), key), "init chats");
-        syncAi(c, key, dir);
-        syncAvatar(c, key, dir);
-        upsertIndex(c, email, hash, 0);
+        try { syncAi(c, key, dir); } catch (Throwable ignored) { }
+        try { syncAvatar(c, key, dir); } catch (Throwable ignored) { }
+        sp(c).edit().putString(K_NAME, defaultName).apply();
+        try { upsertIndex(c, email, hash, 0); } catch (Throwable ignored) { }
         sp(c).edit().putString(K_EMAIL, email).putString(K_HASH, hash)
-                .putString(K_KEY, Base64.encodeToString(key, Base64.NO_WRAP)).apply();
+                .putString(K_KEY, Base64.encodeToString(key, Base64.NO_WRAP))
+                .putString(K_NAME, defaultName).apply();
     }
 
     /** 把本机数据推送到云端。只应在消息完成/删除/导入/手动同步时调用。 */
@@ -225,19 +344,19 @@ public final class CloudSync {
         sp(c).edit().putLong(K_LAST, System.currentTimeMillis()).apply();
     }
 
-    /** 发送完成/删除/导入后调用；8 秒合并，避免每个 token 都打 GitHub。 */
+    /** 发送完成/删除/导入后调用；2 秒合并，避免每个 token 都打 GitHub。 */
     public static void requestSync(Context c) {
         if (!isLoggedIn(c) || !isConfigured()) return;
         pendingAt = System.currentTimeMillis();
         final Context app = c.getApplicationContext();
         SYNC.schedule(() -> {
             try {
-                if (System.currentTimeMillis() - pendingAt < 6000) return;
+                if (System.currentTimeMillis() - pendingAt < 1500) return;
                 if (!SYNCING.compareAndSet(false, true)) return;
                 try { syncNow(app); } finally { SYNCING.set(false); }
             } catch (Throwable ignored) {
             }
-        }, 8, TimeUnit.SECONDS);
+        }, 2, TimeUnit.SECONDS);
     }
 
     /** 申请注销：写入 7 天冷静期，不立即删除。 */
@@ -460,19 +579,37 @@ public final class CloudSync {
     }
 
     private static JsonObject getJson(String path) throws Exception {
-        Request req = new Request.Builder().url(apiUrl(path))
-                .header("Authorization", "Bearer " + BuildConfig.CLOUD_GITHUB_TOKEN)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "DeepSeekFeiwu-Android")
-                .get().build();
-        try (Response resp = HTTP.newCall(req).execute()) {
-            if (resp.code() == 404) return null;
-            if (!resp.isSuccessful() || resp.body() == null) {
-                String s = resp.body() == null ? "" : resp.body().string();
-                throw new Exception("云仓库读取失败 HTTP " + resp.code() + (s.isEmpty() ? "" : "：" + brief(s)));
+        Exception last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            Request req = new Request.Builder().url(apiUrl(path))
+                    .header("Authorization", "Bearer " + BuildConfig.CLOUD_GITHUB_TOKEN)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "DeepSeekFeiwu-Android")
+                    .get().build();
+            try (Response resp = HTTP.newCall(req).execute()) {
+                if (resp.code() == 404) return null;
+                if (!resp.isSuccessful() || resp.body() == null) {
+                    String s = resp.body() == null ? "" : resp.body().string();
+                    if ((resp.code() == 429 || resp.code() == 502 || resp.code() == 503
+                            || resp.code() == 504) && attempt < 2) {
+                        last = new Exception("云仓库读取失败 HTTP " + resp.code());
+                        Thread.sleep(700L * (attempt + 1));
+                        continue;
+                    }
+                    throw new Exception("云仓库读取失败 HTTP " + resp.code() + (s.isEmpty() ? "" : "：" + brief(s)));
+                }
+                return JsonParser.parseString(resp.body().string()).getAsJsonObject();
+            } catch (java.io.IOException e) {
+                last = e;
+                if (attempt < 2) {
+                    try { Thread.sleep(700L * (attempt + 1)); } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                }
             }
-            return JsonParser.parseString(resp.body().string()).getAsJsonObject();
         }
+        throw new Exception("网络连接失败，已自动重试 3 次：" + (last == null ? "未知错误" : last.getMessage()), last);
     }
 
     private static void putText(Context c, String path, String text, String message) throws Exception {
@@ -520,6 +657,21 @@ public final class CloudSync {
     }
 
     /** 明文的账号总索引：一眼看到邮箱，而不是只看到 hash 目录。 */
+    private static boolean indexHasEmail(String email) throws Exception {
+        if (email == null || email.isEmpty()) return false;
+        String text = getText("accounts.json");
+        if (text == null || text.trim().isEmpty()) return false;
+        try {
+            JsonElement e = JsonParser.parseString(text);
+            if (!e.isJsonArray()) return false;
+            for (JsonElement it : e.getAsJsonArray()) {
+                if (!it.isJsonObject()) continue;
+                if (email.equalsIgnoreCase(opt(it.getAsJsonObject(), "email"))) return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
     private static void upsertIndex(Context c, String email, String hash, long deleteDue) throws Exception {
         if (email == null || email.isEmpty() || hash == null || hash.isEmpty()) return;
         String text = getText("accounts.json");
@@ -537,6 +689,7 @@ public final class CloudSync {
             if (hash.equals(opt(o, "hash")) || email.equalsIgnoreCase(opt(o, "email"))) {
                 o.addProperty("email", email);
                 o.addProperty("hash", hash);
+                o.addProperty("name", sp(c).getString(K_NAME, ""));
                 o.addProperty("updated_at", System.currentTimeMillis());
                 o.addProperty("delete_due_at", deleteDue);
                 hit = true;
@@ -547,6 +700,7 @@ public final class CloudSync {
             JsonObject o = new JsonObject();
             o.addProperty("email", email);
             o.addProperty("hash", hash);
+            o.addProperty("name", sp(c).getString(K_NAME, ""));
             o.addProperty("plan", "normal");
             o.addProperty("created_at", System.currentTimeMillis());
             o.addProperty("delete_due_at", deleteDue);

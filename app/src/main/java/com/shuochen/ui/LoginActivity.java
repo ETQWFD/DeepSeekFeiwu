@@ -43,6 +43,16 @@ public class LoginActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!com.shuochen.util.LicenseStore.isAccepted(this)) {
+            startActivity(new Intent(this, LicenseActivity.class));
+            finish();
+            return;
+        }
+        if (CloudSync.isLoggedIn(this)) {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+            return;
+        }
         setContentView(buildView());
     }
 
@@ -136,15 +146,6 @@ public class LoginActivity extends AppCompatActivity {
         btnMain.setOnClickListener(v -> beginCaptcha());
         root.addView(btnMain, actionLp());
 
-        TextView skip = new TextView(this);
-        skip.setText("暂不登录，先离线使用");
-        skip.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        skip.setTextSize(13);
-        skip.setGravity(Gravity.CENTER);
-        skip.setPadding(0, dp(14), 0, dp(2));
-        skip.setOnClickListener(v -> finish());
-        root.addView(skip);
-
         btnSync = action("立即同步", false);
         btnSync.setOnClickListener(v -> {
             if (!CloudSync.isLoggedIn(this)) {
@@ -193,7 +194,6 @@ public class LoginActivity extends AppCompatActivity {
         etEmail.setEnabled(!logged);
         etPassword.setEnabled(!logged);
         btnMain.setVisibility(logged ? View.GONE : View.VISIBLE);
-        skip.setVisibility(logged ? View.GONE : View.VISIBLE);
         btnSync.setVisibility(logged ? View.VISIBLE : View.GONE);
         btnLogout.setVisibility(logged ? View.VISIBLE : View.GONE);
 
@@ -315,7 +315,10 @@ public class LoginActivity extends AppCompatActivity {
                     setBusy(false, "");
                     ToastUtil.show(this, (r.isNew ? "注册成功" : "登录成功")
                             + "，当前 " + r.conversations + " 个对话");
-                    recreate();
+                    Intent main = new Intent(this, MainActivity.class);
+                    main.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(main);
+                    finish();
                 });
             } catch (Throwable t) {
                 runOnUiThread(() -> {

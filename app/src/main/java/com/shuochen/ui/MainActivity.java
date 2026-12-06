@@ -272,13 +272,32 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private byte[] pendingSaveData;
     private String pendingImageDataUrl;
     private FrameLayout pendingImageHost;
+    private String pendingFileText = "";
+    private String pendingFileName = "";
+    private long pendingFileSize = 0L;
+    private FrameLayout pendingFileHost;
+    private Uri cameraOutputUri;
     private ActivityResultLauncher<String> photoPermLauncher;
+    private ActivityResultLauncher<String> cameraPermLauncher;
+    private ActivityResultLauncher<Uri> cameraLauncher;
+    private ActivityResultLauncher<String[]> fileLauncher;
     private BottomSheetDialog photoSheet;
     private final java.util.concurrent.ConcurrentHashMap<Uri, Bitmap> photoCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     @android.annotation.SuppressLint("CutPasteId")
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 首次使用：先同意许可协议；必须登录/注册后才能进入主界面。
+        if (!com.shuochen.util.LicenseStore.isAccepted(this)) {
+            startActivity(new Intent(this, LicenseActivity.class));
+            finish();
+            return;
+        }
+        if (!com.shuochen.util.CloudSync.isLoggedIn(this)) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
         // 本地模式：未配置接口且未跳过时先进配置页
         if (!Config.isConfigured(this) && !Config.isSkipped(this)) {
             startActivity(new android.content.Intent(this, ConfigActivity.class));
@@ -298,6 +317,20 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 new ActivityResultContracts.RequestPermission(), granted -> {
                     if (granted) showPhotoSheet();
                     else ToastUtil.show(this, "photo_permission_denied");
+                });
+        cameraPermLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    if (granted) launchCamera();
+                    else ToastUtil.show(this, "没有相机权限，无法拍照");
+                });
+        cameraLauncher = registerForActivityResult(
+                new ActivityResultContracts.TakePicture(), ok -> {
+                    if (ok && cameraOutputUri != null) processImage(cameraOutputUri);
+                    else ToastUtil.show(this, "已取消拍照");
+                });
+        fileLauncher = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(), uri -> {
+                    if (uri != null) handlePickedFile(uri);
                 });
         // 后台任务权限一站式引导（仅首次）：通知权限 + 省电无限制（电池优化白名单）
         requestTaskPermissions();
@@ -462,7 +495,11 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             else sendMessage();
         });
         scrim.setOnClickListener(v -> closePanel());
-        pendingImageHost = (FrameLayout) findViewById(R.id.pendingImageHost);        findViewById(R.id.btnImage).setOnClickListener(v -> pickImage());
+        pendingImageHost = (FrameLayout) findViewById(R.id.pendingImageHost);
+        pendingFileHost = (FrameLayout) findViewById(R.id.pendingFileHost);
+        findViewById(R.id.btnImage).setOnClickListener(v -> pickImage());
+        findViewById(R.id.btnCamera).setOnClickListener(v -> pickCamera());
+        findViewById(R.id.btnFile).setOnClickListener(v -> fileLauncher.launch(new String[]{"*/*"}));
         loadConversations();
         selectConversation(0);
         checkUpdate(true);
@@ -512,6 +549,12 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
+        if (!com.shuochen.util.CloudSync.isLoggedIn(this)) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
         // 主题/语言切换后，底层 Activity 可能还没换资源：重建一次，避免“切了跟没切一样”
         boolean themeOld = com.shuochen.util.ThemeUtil.needsRecreate(this);
         boolean localeOld = com.shuochen.util.LocaleUtil.needsRecreate(this);
@@ -1658,7 +1701,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         // 隐藏了欢迎页，却因 doSend 的空判断而不发消息，留下一个空白对话。
         String content = etInput.getText().toString().trim();
         String img = pendingImageDataUrl;
-        if (content.isEmpty() && (img == null || img.isEmpty())) return;
+        if (content.isEmpty() && (img == null || img.isEmpty())
+                && (pendingFileText == null || pendingFileText.isEmpty())) return;
         if (currentConvId == 0) {
             // 没有会话时自动新建
             createThenSend();
@@ -1676,14 +1720,26 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         doSend();
     }
 
+    private boolean blockedByDeleteCooling() {
+        if (!com.shuochen.util.CloudSync.isAiBlocked(this)) return false;
+        com.shuochen.util.AppDialog.confirm(this, "账号注销冷静期",
+                com.shuochen.util.CloudSync.aiBlockedText(this),
+                null, "知道了", false, null);
+        return true;
+    }
+
     private void doSend() {
+        if (blockedByDeleteCooling()) return;
         if (processing) return;
-        String content = etInput.getText().toString().trim();
+        String typed = etInput.getText().toString().trim();
         final String img = pendingImageDataUrl;
+        String fileText = pendingFileText == null ? "" : pendingFileText;
+        String content = fileText.isEmpty() ? typed
+                : (typed.isEmpty() ? fileText : fileText + "\n\n" + typed);
         if (content.isEmpty() && (img == null || img.isEmpty())) return;
         // 首条消息直接本地生成会话标题：不再等 AI 是否记得调用隐藏的 generate_title，
         // 避免侧栏永远显示“新对话”。AI 稍后仍可用 generate_title 覆盖成更准确标题。
-        ensureConversationTitle(content);
+        ensureConversationTitle(typed.isEmpty() ? pendingFileName : typed);
         // 附近/路线/天气类请求需要定位：没有权限先申请，授权后自动继续本次发送，避免“定位失败”。
         // 即使设置了默认城市也要先申请真实定位——默认城市只是兜底，不能拿城市中心冒充“附近”。
         if (needsLocation(content) && !com.shuochen.util.LocationUtil.hasPermission(this)
@@ -1693,6 +1749,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             return;
         }
         sendContent(content, img, 0L);
+        clearPendingFile();
     }
 
     /** 首条消息兜底命名：把用户第一句话压缩成 4~14 个字的会话标题。 */
@@ -1774,6 +1831,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
 
     /** AI 消息"重新生成"：定位触发它的用户消息，删除该轮及之后旧消息，重新提交 */
     private void regenerateChat(ChatAdapter.ChatItem aiItem) {
+        if (blockedByDeleteCooling()) return;
         if (processing) {
             ToastUtil.show(this, "chat_busy");
             return;
@@ -1905,6 +1963,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 com.shuochen.util.Speaker.stop();
                 setProcessing(false);
                 closeStream();
+                com.shuochen.util.CloudSync.requestSync(this);
                 break;
             }
             case "notice": {
@@ -1963,6 +2022,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         try { com.shuochen.local.LocalEngine.stop(currentConvId); } catch (Throwable ignored) { }
         try { if (chatAdapter != null) chatAdapter.finishAssistant("paused", 0); } catch (Throwable ignored) { }
         setProcessing(false);
+        com.shuochen.util.CloudSync.requestSync(this);
         ToastUtil.show(this, "chat_stopped");
     }
 
@@ -2353,6 +2413,265 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         }
     }
 
+    // ==================== 拍照 / 文件上传 ====================
+
+    private void pickCamera() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            cameraPermLauncher.launch(Manifest.permission.CAMERA);
+            return;
+        }
+        launchCamera();
+    }
+
+    private void launchCamera() {
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "camera");
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建缓存目录");
+            java.io.File out = java.io.File.createTempFile("shot_", ".jpg", dir);
+            cameraOutputUri = androidx.core.content.FileProvider.getUriForFile(this,
+                    getPackageName() + ".fileprovider", out);
+            cameraLauncher.launch(cameraOutputUri);
+        } catch (Throwable t) {
+            ToastUtil.show(this, "无法打开相机：" + brief(t));
+        }
+    }
+
+    private static String brief(Throwable t) {
+        String m = t == null ? "" : t.getMessage();
+        if (m == null || m.trim().isEmpty()) m = t == null ? "未知错误" : t.getClass().getSimpleName();
+        return m.length() > 100 ? m.substring(0, 100) : m;
+    }
+
+    private static boolean blockedFile(String name) {
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        return n.endsWith(".apk") || n.endsWith(".exe") || n.endsWith(".ipa")
+                || n.endsWith(".app") || n.endsWith(".dmg") || n.endsWith(".msi")
+                || n.endsWith(".dex") || n.endsWith(".so");
+    }
+
+    private void handlePickedFile(Uri uri) {
+        String name = "文件";
+        long size = 0L;
+        try (android.database.Cursor c = getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+                        android.provider.OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                int si = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni);
+                if (si >= 0 && !c.isNull(si)) size = c.getLong(si);
+            }
+        } catch (Throwable ignored) { }
+        String mime = "";
+        try { mime = getContentResolver().getType(uri); } catch (Throwable ignored) { }
+        String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
+        if (blockedFile(name) || m.contains("android.package-archive")
+                || m.contains("x-msdownload") || m.contains("application/exe")
+                || m.contains("ios.app")) {
+            ToastUtil.show(this, "不支持 APK / EXE / iOS 安装包");
+            return;
+        }
+        if (size > 30L * 1024 * 1024) {
+            ToastUtil.show(this, "文件太大，最大支持 30MB");
+            return;
+        }
+        final String fname = name;
+        final long fsize = size;
+        ToastUtil.show(this, "正在读取文件…");
+        new Thread(() -> {
+            try {
+                String text = extractFileText(uri, fname);
+                if (text == null || text.trim().isEmpty()) {
+                    runOnUiThread(() -> ToastUtil.show(this, "这个文件没有可读取的文字内容"));
+                    return;
+                }
+                final String out = text;
+                runOnUiThread(() -> {
+                    pendingFileText = out;
+                    pendingFileName = fname;
+                    pendingFileSize = fsize;
+                    showPendingFile();
+                });
+            } catch (Throwable t) {
+                runOnUiThread(() -> ToastUtil.show(this, "文件读取失败：" + brief(t)));
+            }
+        }, "file-extract").start();
+    }
+
+    private String extractFileText(Uri uri, String name) throws Exception {
+        String lower = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new Exception("无法打开文件");
+            if (lower.endsWith(".pptx")) return officeText(in, "pptx");
+            if (lower.endsWith(".docx")) return officeText(in, "docx");
+            if (lower.endsWith(".xlsx")) return officeText(in, "xlsx");
+            if (lower.endsWith(".zip")) return zipText(in);
+            if (lower.endsWith(".pdf")) {
+                return "【用户发送的 PDF：" + name + "】\n当前版本暂不能提取 PDF 正文，请把 PDF 转成 pptx/docx/图片或复制文字后发送。";
+            }
+            if (isTextFile(lower)) return "【用户发送的文件：" + name + "】\n" + readText(in, 20000);
+            return "【用户发送的文件：" + name + "】\n（该类型暂不支持提取正文，只能看到文件名）";
+        }
+    }
+
+    private static boolean isTextFile(String n) {
+        return n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".csv")
+                || n.endsWith(".json") || n.endsWith(".xml") || n.endsWith(".html")
+                || n.endsWith(".htm") || n.endsWith(".java") || n.endsWith(".kt")
+                || n.endsWith(".py") || n.endsWith(".js") || n.endsWith(".ts")
+                || n.endsWith(".css") || n.endsWith(".log") || n.endsWith(".yml")
+                || n.endsWith(".yaml") || n.endsWith(".ini") || n.endsWith(".cfg")
+                || n.endsWith(".gradle") || n.endsWith(".properties") || n.endsWith(".c")
+                || n.endsWith(".cpp") || n.endsWith(".h") || n.endsWith(".go")
+                || n.endsWith(".rs") || n.endsWith(".sql");
+    }
+
+    /** 读取 ZIP 当前条目，不关闭外层 ZipInputStream。 */
+    private static String readEntry(java.io.InputStream in, int max) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0 && bos.size() < max) {
+            bos.write(buf, 0, Math.min(n, max - bos.size()));
+        }
+        return new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String readText(java.io.InputStream in, int max) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        try (java.io.Reader r = new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)) {
+            char[] buf = new char[4096];
+            int n;
+            while ((n = r.read(buf)) > 0 && sb.length() < max) {
+                sb.append(buf, 0, Math.min(n, max - sb.length()));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String xmlText(String xml, String tag) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                    "<" + tag + "(?:\\s[^>]*)?>(.*?)</" + tag + ">",
+                    java.util.regex.Pattern.DOTALL).matcher(xml);
+            while (m.find()) {
+                String t = m.group(1).replaceAll("<[^>]+>", " ")
+                        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                        .replace("&quot;", "\"").replace("&#39;", "'").trim();
+                if (!t.isEmpty()) sb.append(t).append('\n');
+            }
+        } catch (Throwable ignored) { }
+        return sb.toString();
+    }
+
+    private String officeText(java.io.InputStream in, String kind) throws Exception {
+        StringBuilder out = new StringBuilder();
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(in)) {
+            java.util.zip.ZipEntry e;
+            int slide = 0;
+            while ((e = zip.getNextEntry()) != null && out.length() < 20000) {
+                String n = e.getName();
+                if (e.isDirectory()) continue;
+                boolean take = ("pptx".equals(kind) && n.startsWith("ppt/slides/slide") && n.endsWith(".xml"))
+                        || ("docx".equals(kind) && "word/document.xml".equals(n))
+                        || ("xlsx".equals(kind) && (n.equals("xl/sharedStrings.xml")
+                        || (n.startsWith("xl/worksheets/sheet") && n.endsWith(".xml"))));
+                if (!take) continue;
+                String xml = readEntry(zip, 200000);
+                if ("pptx".equals(kind)) {
+                    slide++;
+                    String t = xmlText(xml, "a:t");
+                    if (!t.isEmpty()) out.append("【第").append(slide).append("页】\n").append(t).append('\n');
+                } else if ("docx".equals(kind)) {
+                    String t = xmlText(xml, "w:t");
+                    if (!t.isEmpty()) out.append(t).append('\n');
+                } else {
+                    String t = xmlText(xml, "t");
+                    if (t.isEmpty()) t = xmlText(xml, "v");
+                    if (!t.isEmpty()) out.append(t).append('\n');
+                }
+            }
+        }
+        String s = out.toString().trim();
+        if (s.length() > 20000) s = s.substring(0, 20000) + "\n…（内容过长已截断）";
+        return s.isEmpty() ? "（这个办公文件没有可提取的文字，可能是纯图片/扫描件）" : "【办公文件文字内容】\n" + s;
+    }
+
+    private String zipText(java.io.InputStream in) throws Exception {
+        StringBuilder out = new StringBuilder("【ZIP 内容清单】\n");
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(in)) {
+            java.util.zip.ZipEntry e;
+            int count = 0;
+            while ((e = zip.getNextEntry()) != null && count < 200) {
+                String n = e.getName();
+                if (e.isDirectory()) continue;
+                count++;
+                out.append("- ").append(n).append('\n');
+                String lower = n.toLowerCase(java.util.Locale.ROOT);
+                if (isTextFile(lower) && out.length() < 20000) {
+                    String t = readEntry(zip, Math.min(3000, Math.max(0, 20000 - out.length())));
+                    if (!t.trim().isEmpty()) out.append("  ┌ ").append(t.replace("\n", "\n  │ ")).append('\n');
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    private void showPendingFile() {
+        if (pendingFileHost == null) return;
+        pendingFileHost.animate().cancel();
+        pendingFileHost.removeAllViews();
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_file);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(dp(10), 0, 0, 0);
+        TextView n = new TextView(this);
+        n.setText(pendingFileName);
+        n.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        n.setTextSize(13);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        info.addView(n);
+        TextView sz = new TextView(this);
+        sz.setText(pendingFileSize > 0 ? (pendingFileSize / 1024 + " KB · 点击右侧 × 移除") : "点击右侧 × 移除");
+        sz.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        sz.setTextSize(11);
+        info.addView(sz);
+        row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView close = new TextView(this);
+        close.setText("×");
+        close.setTextSize(22);
+        close.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        close.setGravity(Gravity.CENTER);
+        close.setOnClickListener(v -> clearPendingFile());
+        row.addView(close, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        pendingFileHost.addView(row);
+        pendingFileHost.setVisibility(View.VISIBLE);
+        pendingFileHost.setAlpha(0f);
+        pendingFileHost.setTranslationY(dp(8));
+        pendingFileHost.animate().alpha(1f).translationY(0f).setDuration(180).start();
+    }
+
+    private void clearPendingFile() {
+        pendingFileText = "";
+        pendingFileName = "";
+        pendingFileSize = 0L;
+        if (pendingFileHost == null) return;
+        pendingFileHost.animate().cancel();
+        pendingFileHost.animate().alpha(0f).translationY(dp(8)).setDuration(150)
+                .withEndAction(() -> {
+                    pendingFileHost.removeAllViews();
+                    pendingFileHost.setVisibility(View.GONE);
+                }).start();
+    }
+
     // ==================== 图片上传 ====================
 
     /** 图片按钮：弹出底部设备照片面板（自动申请相册权限），不再走系统文件选择器 */
@@ -2486,29 +2805,34 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         }
     }
 
-    /** 压缩并转 base64 data URL，显示预览 */
+    /** 压缩并转 base64 data URL，显示预览；解码/压缩全部放到后台，避免大图卡死主线程。 */
     private void processImage(android.net.Uri uri) {
-        try {
-            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
-            opts.inJustDecodeBounds = true;
-            getContentResolver().openInputStream(uri).close();
-            android.graphics.Bitmap bmp = decodeSampled(uri, 1600, 1600);
-            if (bmp == null) { ToastUtil.show(this, "image_read_fail"); return; }
-            // 压缩到约 1MB 以内
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            int q = 90;
-            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, bos);
-            while (bos.size() > 2_400_000 && q > 45) {
-                bos.reset();
-                q -= 12;
+        ToastUtil.show(this, "图片处理中…");
+        new Thread(() -> {
+            try {
+                android.graphics.Bitmap bmp = decodeSampled(uri, 1600, 1600);
+                if (bmp == null) {
+                    runOnUiThread(() -> ToastUtil.show(this, "image_read_fail"));
+                    return;
+                }
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                int q = 90;
                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, bos);
+                while (bos.size() > 2_400_000 && q > 45) {
+                    bos.reset();
+                    q -= 12;
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, bos);
+                }
+                final String data = "data:image/jpeg;base64,"
+                        + android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+                runOnUiThread(() -> {
+                    pendingImageDataUrl = data;
+                    showPendingImage(bmp);
+                });
+            } catch (Throwable t) {
+                runOnUiThread(() -> ToastUtil.show(this, "image_process_fail"));
             }
-            String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
-            pendingImageDataUrl = "data:image/jpeg;base64," + b64;
-            showPendingImage(bmp);
-        } catch (Exception e) {
-            ToastUtil.show(this, "image_process_fail");
-        }
+        }, "image-compress").start();
     }
 
     private android.graphics.Bitmap decodeSampled(android.net.Uri uri, int reqW, int reqH) throws Exception {
@@ -3658,47 +3982,61 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         }
     }
 
-    /** 把选中的本地图片复制到内部存储并应用 */
+    /** 把选中的本地图片复制到内部存储并应用（后台解码，避免主线程卡死） */
     private void saveAvatarFromUri(android.net.Uri uri) {
-        try {
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            java.io.InputStream probe = getContentResolver().openInputStream(uri);
-            if (probe == null) { ToastUtil.show(this, "avatar_read_fail"); return; }
-            android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
-            probe.close();
-            int sample = 1;
-            int max = Math.max(bounds.outWidth, bounds.outHeight);
-            while (max / (sample * 2) >= 512) sample *= 2;
-            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            java.io.InputStream is = getContentResolver().openInputStream(uri);
-            if (is == null) { ToastUtil.show(this, "avatar_read_fail"); return; }
-            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is, null, opts);
-            is.close();
-            if (bmp == null) { ToastUtil.showText(this, "", "图片格式不支持，换一张 JPG/PNG"); return; }
-            int w = bmp.getWidth(), h = bmp.getHeight();
-            if (w > 512 || h > 512) {
-                float scale = 512f / Math.max(w, h);
-                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
-                        bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
-                if (scaled != bmp) bmp.recycle();
-                bmp = scaled;
+        ToastUtil.show(this, "正在处理头像…");
+        new Thread(() -> {
+            try {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                java.io.InputStream probe = getContentResolver().openInputStream(uri);
+                if (probe == null) {
+                    runOnUiThread(() -> ToastUtil.show(this, "avatar_read_fail"));
+                    return;
+                }
+                android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+                probe.close();
+                int sample = 1;
+                int max = Math.max(bounds.outWidth, bounds.outHeight);
+                while (max / (sample * 2) >= 512) sample *= 2;
+                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                java.io.InputStream is = getContentResolver().openInputStream(uri);
+                if (is == null) {
+                    runOnUiThread(() -> ToastUtil.show(this, "avatar_read_fail"));
+                    return;
+                }
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is, null, opts);
+                is.close();
+                if (bmp == null) {
+                    runOnUiThread(() -> ToastUtil.showText(this, "", "图片格式不支持，换一张 JPG/PNG"));
+                    return;
+                }
+                int w = bmp.getWidth(), h = bmp.getHeight();
+                if (w > 512 || h > 512) {
+                    float scale = 512f / Math.max(w, h);
+                    android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
+                            bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                    if (scaled != bmp) bmp.recycle();
+                    bmp = scaled;
+                }
+                java.io.File f = new java.io.File(getFilesDir(), "avatar.jpg");
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fos);
+                }
+                bmp.recycle();
+                Config.setAvatar(this, "file:" + f.getAbsolutePath());
+                com.shuochen.util.CloudSync.requestSync(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+                    applyUserAvatar(findViewById(R.id.navHomeAvatar));
+                    ToastUtil.show(this, "avatar_updated");
+                });
+            } catch (Throwable e) {
+                com.shuochen.util.AppLog.e("Avatar", "设置头像失败", e);
+                runOnUiThread(() -> ToastUtil.show(this, "avatar_set_fail"));
             }
-            java.io.File f = new java.io.File(getFilesDir(), "avatar.jpg");
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
-                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fos);
-            }
-            bmp.recycle();
-            Config.setAvatar(this, "file:" + f.getAbsolutePath());
-            if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
-            applyUserAvatar(findViewById(R.id.navHomeAvatar));
-            com.shuochen.util.CloudSync.requestSync(getApplicationContext());
-            ToastUtil.show(this, "avatar_updated");
-        } catch (Throwable e) {
-            com.shuochen.util.AppLog.e("Avatar", "设置头像失败", e);
-            ToastUtil.show(this, "avatar_set_fail");
-        }
+        }, "avatar-save").start();
     }
 
     private byte[] readAllBytes(java.io.InputStream is) throws java.io.IOException {
@@ -4662,6 +5000,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             expandedFolders.add(id);
             loadConversations();
             ToastUtil.show(this, "已创建文件夹：" + n);
+            com.shuochen.util.CloudSync.requestSync(this);
             if (target != null) showFolderPicker(target, id);
         });
     }
@@ -4686,6 +5025,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 if (n.isEmpty()) n = "未命名文件夹";
                 LocalStore.get(this).renameFolder(f.id, n);
                 loadConversations();
+                com.shuochen.util.CloudSync.requestSync(this);
             });
         }));
         content.addView(makeMenuItem("删除文件夹", R.drawable.ic_menu_delete, danger, () -> {
@@ -4694,6 +5034,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 LocalStore.get(this).deleteFolder(f.id);
                 expandedFolders.remove(f.id);
                 loadConversations();
+                com.shuochen.util.CloudSync.requestSync(this);
             });
         }));
         pw.showAsDropDown(anchor, 0, 0);
@@ -4773,6 +5114,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                     LocalStore.get(this).moveConversationToFolder(c.id, selected[0]);
                     if (selected[0] != 0) expandedFolders.add(selected[0]);
                     loadConversations();
+                    com.shuochen.util.CloudSync.requestSync(this);
                     ToastUtil.show(this, selected[0] == 0 ? "已移到未分类" : "已添加到文件夹");
                     return true;
                 });
@@ -4798,6 +5140,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             pw.dismiss();
             LocalStore.get(this).setConversationPinned(c.id, !c.pinned);
             loadConversations();
+            com.shuochen.util.CloudSync.requestSync(this);
             ToastUtil.show(this, c.pinned ? "已取消置顶" : "已置顶");
         }));
         content.addView(makeMenuItem("多选", R.drawable.ic_checkbox_on, primary, () -> {
@@ -4815,6 +5158,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 b.addProperty("title", title.trim());
                 LocalStore.get(this).renameConversation(c.id, title.trim());
                 loadConversations();
+                com.shuochen.util.CloudSync.requestSync(this);
             });
         }));
         content.addView(makeMenuItem(T.get(this, "common_delete"), R.drawable.ic_menu_delete, danger, () -> {

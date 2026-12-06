@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <!-- 相册读取：API33+ 用 READ_MEDIA_IMAGES，旧版用 READ_EXTERNAL_STORAGE -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- 所有文件访问：Android 11+ 写 /storage/emulated/0/shuochen 必须（进入软件后自动引导授权） -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
@@ -46,6 +48,16 @@
         android:usesCleartextTraffic="true"
         android:extractNativeLibs="true"
         android:theme="@style/Theme.Shuochen">
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <service
             android:name=".service.ScreenReaderService"
@@ -176,6 +188,9 @@
             android:exported="false"
             android:configChanges="orientation|keyboardHidden" />
 
+        <activity
+            android:name=".ui.LicenseActivity"
+            android:exported="false" />
         <activity
             android:name=".ui.LoginActivity"
             android:exported="false" />

@@ -151,7 +151,9 @@ public class SettingsUi {
         userInfo.setOrientation(LinearLayout.VERTICAL);
         userInfo.setPadding(dp(14), 0, 0, 0);
         TextView name = new TextView(host);
-        name.setText(T.get(host, "settings_model"));
+        name.setText(CloudSync.name(host));
+        name.setOnClickListener(v -> showRenameDialog(name));
+        name.setPadding(0, 0, 0, dp(2));
         name.setTextColor(ContextCompat.getColor(host, R.color.text_primary));
         name.setTextSize(16);
         name.setTypeface(null, Typeface.BOLD);
@@ -258,9 +260,28 @@ public class SettingsUi {
     }
 
     private void doLogout() {
-        CloudSync.logout(host);
-        ToastUtil.show(host, "已退出登录");
-        refreshAccountUi();
+        ToastUtil.show(host, "正在同步云端，然后退出登录…");
+        new Thread(() -> {
+            // 最多等 6 秒把最后一条对话推上去；离线也不阻塞退出。
+            if (CloudSync.isLoggedIn(host)) {
+                Thread sync = new Thread(() -> {
+                    try { CloudSync.syncNow(host); } catch (Throwable ignored) { }
+                }, "logout-sync");
+                sync.setDaemon(true);
+                sync.start();
+                try { sync.join(6000); } catch (InterruptedException ignored) { }
+            }
+            host.runOnUiThread(() -> {
+                CloudSync.logout(host);
+                ToastUtil.show(host, "已退出登录，请重新登录后使用");
+                try {
+                    Intent login = new Intent(host, LoginActivity.class);
+                    login.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    host.startActivity(login);
+                } catch (Throwable ignored) { }
+                host.finish();
+            });
+        }, "logout").start();
     }
 
     private void confirmDeleteAccount() {
@@ -273,9 +294,93 @@ public class SettingsUi {
             ToastUtil.show(host, pending);
             return;
         }
-        com.shuochen.util.AppDialog.confirm(host, "注销账号",
-                "提交后进入 7 天冷静期，账号不会立即删除。\n\n冷静期内再次登录，点击「取消注销」即可恢复。\n7 天后云端聊天、头像和 AI 配置会被删除。",
-                "再想想", "申请注销", true, this::doRequestDelete);
+
+        final android.app.Dialog d = new android.app.Dialog(host);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(18), dp(20), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(22));
+        bg.setColor(Color.WHITE);
+        box.setBackground(bg);
+
+        TextView title = new TextView(host);
+        title.setText("注销账号");
+        title.setTextSize(18);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setTextColor(Color.BLACK);
+        box.addView(title);
+
+        TextView body = new TextView(host);
+        body.setText("注销需要等待 7 天冷静期，账号不会立即删除。\n\n"
+                + "冷静期内你不能使用 AI；如果反悔，可在「设置 → 账户与云同步」点击「取消注销」，账号和数据都会保留。\n\n"
+                + "7 天冷静期结束后，账号、聊天记录、头像和 AI 配置会从云端删除。\n\n"
+                + "请等待 6 秒后再点击确认。");
+        body.setTextSize(13);
+        body.setTextColor(Color.parseColor("#444444"));
+        body.setLineSpacing(dp(4), 1f);
+        body.setPadding(0, dp(10), 0, dp(16));
+        box.addView(body);
+
+        final TextView ok = new TextView(host);
+        ok.setText("申请注销（6s）");
+        ok.setTextSize(15);
+        ok.setTypeface(null, Typeface.BOLD);
+        ok.setGravity(Gravity.CENTER);
+        ok.setTextColor(Color.WHITE);
+        GradientDrawable okBg = new GradientDrawable();
+        okBg.setCornerRadius(dp(22));
+        okBg.setColor(ContextCompat.getColor(host, R.color.err));
+        ok.setBackground(okBg);
+        ok.setPadding(dp(16), dp(12), dp(16), dp(12));
+        ok.setEnabled(false);
+        ok.setAlpha(0.45f);
+        box.addView(ok);
+
+        TextView cancel = new TextView(host);
+        cancel.setText("再想想");
+        cancel.setTextSize(14);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setTextColor(Color.parseColor("#444444"));
+        cancel.setPadding(dp(16), dp(12), dp(16), dp(4));
+        box.addView(cancel);
+
+        d.setContentView(box);
+        d.setCanceledOnTouchOutside(false);
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final int[] left = {6};
+        final Runnable tick = new Runnable() {
+            @Override public void run() {
+                left[0]--;
+                if (left[0] > 0) {
+                    ok.setText("申请注销（" + left[0] + "s）");
+                    handler.postDelayed(this, 1000);
+                } else {
+                    ok.setText("申请注销");
+                    ok.setEnabled(true);
+                    ok.setAlpha(1f);
+                }
+            }
+        };
+        handler.postDelayed(tick, 1000);
+        d.setOnDismissListener(x -> handler.removeCallbacks(tick));
+        ok.setOnClickListener(v -> {
+            if (!ok.isEnabled()) return;
+            d.dismiss();
+            doRequestDelete();
+        });
+        cancel.setOnClickListener(v -> d.dismiss());
+
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(dp(330), Math.round(host.getResources().getDisplayMetrics().widthPixels * 0.88f)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.CENTER);
+        }
+        Motion.enterDialog(d, host);
+        d.show();
     }
 
     private void confirmCancelDelete() {
@@ -905,49 +1010,63 @@ public class SettingsUi {
     }
 
     private void saveAvatarFromUri(android.net.Uri uri) {
-        try {
-            // 先只读尺寸，避免用户选 50MP 原图直接 OOM；最长边压到 512px 再存。
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            java.io.InputStream probe = host.getContentResolver().openInputStream(uri);
-            if (probe == null) { ToastUtil.show(host, "avatar_read_fail"); return; }
-            android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
-            probe.close();
+        ToastUtil.show(host, "正在处理头像…");
+        new Thread(() -> {
+            try {
+                // 先只读尺寸，避免用户选 50MP 原图直接 OOM；最长边压到 512px 再存。
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                java.io.InputStream probe = host.getContentResolver().openInputStream(uri);
+                if (probe == null) {
+                    host.runOnUiThread(() -> ToastUtil.show(host, "avatar_read_fail"));
+                    return;
+                }
+                android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+                probe.close();
 
-            int sample = 1;
-            int max = Math.max(bounds.outWidth, bounds.outHeight);
-            while (max / (sample * 2) >= 512) sample *= 2;
+                int sample = 1;
+                int max = Math.max(bounds.outWidth, bounds.outHeight);
+                while (max / (sample * 2) >= 512) sample *= 2;
 
-            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            opts.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
-            java.io.InputStream is = host.getContentResolver().openInputStream(uri);
-            if (is == null) { ToastUtil.show(host, "avatar_read_fail"); return; }
-            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is, null, opts);
-            is.close();
-            if (bmp == null) { ToastUtil.showText(host, "", "图片格式不支持，换一张 JPG/PNG"); return; }
+                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                opts.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+                java.io.InputStream is = host.getContentResolver().openInputStream(uri);
+                if (is == null) {
+                    host.runOnUiThread(() -> ToastUtil.show(host, "avatar_read_fail"));
+                    return;
+                }
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is, null, opts);
+                is.close();
+                if (bmp == null) {
+                    host.runOnUiThread(() -> ToastUtil.showText(host, "", "图片格式不支持，换一张 JPG/PNG"));
+                    return;
+                }
 
-            int w = bmp.getWidth(), h = bmp.getHeight();
-            if (w > 512 || h > 512) {
-                float scale = 512f / Math.max(w, h);
-                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
-                        bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
-                if (scaled != bmp) bmp.recycle();
-                bmp = scaled;
+                int w = bmp.getWidth(), h = bmp.getHeight();
+                if (w > 512 || h > 512) {
+                    float scale = 512f / Math.max(w, h);
+                    android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
+                            bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                    if (scaled != bmp) bmp.recycle();
+                    bmp = scaled;
+                }
+                java.io.File f = new java.io.File(host.getFilesDir(), "avatar.jpg");
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fos);
+                }
+                bmp.recycle();
+                Config.setAvatar(host, "file:" + f.getAbsolutePath());
+                com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
+                host.runOnUiThread(() -> {
+                    if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+                    ToastUtil.show(host, "avatar_updated");
+                });
+            } catch (Throwable e) {
+                AppLog.e("Avatar", "设置头像失败", e);
+                host.runOnUiThread(() -> ToastUtil.show(host, "avatar_set_fail"));
             }
-            java.io.File f = new java.io.File(host.getFilesDir(), "avatar.jpg");
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
-                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fos);
-            }
-            bmp.recycle();
-            Config.setAvatar(host, "file:" + f.getAbsolutePath());
-            if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
-            com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
-            ToastUtil.show(host, "avatar_updated");
-        } catch (Throwable e) {
-            AppLog.e("Avatar", "设置头像失败", e);
-            ToastUtil.show(host, "avatar_set_fail");
-        }
+        }, "avatar-save").start();
     }
 
     private byte[] readAllBytes(java.io.InputStream is) throws java.io.IOException {
@@ -978,6 +1097,36 @@ public class SettingsUi {
         if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
         com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
         ToastUtil.show(host, "avatar_reset_done");
+    }
+
+    private void showRenameDialog(TextView target) {
+        final EditText et = styledInput();
+        et.setSingleLine(true);
+        et.setText(CloudSync.name(host));
+        et.setSelection(et.getText().length());
+        et.setHint("deepseek废物_第N个用户");
+        com.shuochen.util.AppDialog.form(host, "修改账号名称",
+                "名称会显示在设置里，AI 也会这样称呼你。保存后立即同步到云端。",
+                et, "取消", "保存", false, dlg -> {
+                    String n = et.getText().toString().trim();
+                    if (n.isEmpty()) {
+                        ToastUtil.show(host, "名称不能为空");
+                        return false;
+                    }
+                    ToastUtil.show(host, "正在保存名称…");
+                    new Thread(() -> {
+                        try {
+                            CloudSync.rename(host, n);
+                            host.runOnUiThread(() -> {
+                                if (target != null) target.setText(n);
+                                ToastUtil.show(host, "名称已保存并同步");
+                            });
+                        } catch (Throwable t) {
+                            host.runOnUiThread(() -> ToastUtil.show(host, "保存失败：" + brief(t)));
+                        }
+                    }, "rename-account").start();
+                    return true;
+                });
     }
 
     private void showInputDialog(String title, String inputHint, String contentHint, String okText,
