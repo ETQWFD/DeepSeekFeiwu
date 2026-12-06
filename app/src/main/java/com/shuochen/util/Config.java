@@ -3,6 +3,8 @@ package com.shuochen.util;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.shuochen.BuildConfig;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -22,7 +24,10 @@ public final class Config {
     // ---- 用户自填：AI 接口 ----
     public static String getApiBase(Context c) {
         String v = sp(c).getString("api_base", "").trim();
-        return v.isEmpty() ? "https://open.bigmodel.cn/api/paas/v4" : v;
+        if (!v.isEmpty()) return v;
+        String builtIn = BuildConfig.BUILTIN_AI_BASE;
+        return builtIn == null || builtIn.trim().isEmpty()
+                ? "https://open.bigmodel.cn/api/paas/v4" : builtIn.trim();
     }
 
     public static void setApiBase(Context c, String v) {
@@ -30,7 +35,10 @@ public final class Config {
     }
 
     public static String getApiKey(Context c) {
-        return sp(c).getString("api_key", "").trim();
+        String v = sp(c).getString("api_key", "").trim();
+        if (!v.isEmpty()) return v;
+        String builtIn = BuildConfig.BUILTIN_AI_KEY;
+        return builtIn == null ? "" : builtIn.trim();
     }
 
     public static void setApiKey(Context c, String v) {
@@ -39,7 +47,9 @@ public final class Config {
 
     public static String getModel(Context c) {
         String v = sp(c).getString("model", "").trim();
-        return v.isEmpty() ? "glm-4.5" : v;
+        if (!v.isEmpty()) return v;
+        String builtIn = BuildConfig.BUILTIN_AI_MODEL;
+        return builtIn == null || builtIn.trim().isEmpty() ? "glm-4.5" : builtIn.trim();
     }
 
     /** 是否已配置模型（未配置过返回 false，用于决定是否显示品牌图标还是默认图标） */
