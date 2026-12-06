@@ -48,9 +48,9 @@ V5.20 是一次“账号闭环 + 聊天附件 + 稳定性”更新。
 - versionCode：`26`
 - versionName：`deepseek_feiwu_V5.20`
 - APK：`deepseek_feiwu_V5.20.apk`
-- 大小：`171602558` 字节（约 164 MB）
-- MD5：`7f1bcc9249f3aadb15c293ac45363de6`
-- SHA-256：`e375ffbe0c7fdda9db14f6c0ebb87f1e62719fa0a93624189e7cdc4d5ee01fc0`
+- 大小：`171602529` 字节（约 164 MB）
+- MD5：`10daf5fce43612596403746f43e00bfe`
+- SHA-256：`a2d24c97c5508da33725797eee6a7fdfee0fc90138189a0cc6e2c4d9864748c1`
 - 签名：Android debug keystore，`apksigner verify` 通过
 - 单元测试：111 个，0 失败
 

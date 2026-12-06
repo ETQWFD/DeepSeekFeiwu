@@ -1115,10 +1115,12 @@ public class ConfigActivity extends AppCompatActivity {
             ToastUtil.show(ctx, "cfg_need_key");
             return;
         }
+        com.shuochen.util.CloudSync.requestSync(getApplicationContext());
         goMain();
     }
 
     private void goMain() {
+        com.shuochen.util.CloudSync.requestSync(getApplicationContext());
         if (ctx != this) {
             // 平板弹窗模式：配置已落库，直接关闭弹窗即可（背后就是 MainActivity）
             closeAction.run();

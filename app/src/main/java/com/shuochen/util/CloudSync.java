@@ -117,7 +117,7 @@ public final class CloudSync {
     /** 修改账号名称，并立即写入云端 profile/index。 */
     public static void rename(Context c, String newName) throws Exception {
         requireLogin(c);
-        String n = newName == null ? "" : newName.trim();
+        String n = newName == null ? "" : newName.replace("\r", " ").replace("\n", " ").trim();
         if (n.isEmpty()) throw new Exception("名称不能为空");
         if (n.length() > 24) throw new Exception("名称最多 24 个字符");
         String dir = userDir(c);
@@ -126,7 +126,8 @@ public final class CloudSync {
         p.addProperty("name_updated_at", System.currentTimeMillis());
         putText(c, dir + "profile.json", p.toString(), "rename account");
         sp(c).edit().putString(K_NAME, n).apply();
-        upsertIndex(c, email(c), sp(c).getString(K_HASH, ""), deleteDue(c));
+        try { upsertIndex(c, email(c), sp(c).getString(K_HASH, ""), deleteDue(c)); }
+        catch (Throwable ignored) { }
     }
 
     /** 账号在 accounts.json 里的序号，用于默认名称；找不到返回 1。 */
