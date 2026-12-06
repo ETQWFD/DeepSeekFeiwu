@@ -501,6 +501,29 @@ public class ConfigActivity extends AppCompatActivity {
     private void renderModelCards() {
         if (modelCards == null) return;
         modelCards.removeAllViews();
+        if (com.shuochen.BuildConfig.BUILTIN_AI_KEY != null
+                && !com.shuochen.BuildConfig.BUILTIN_AI_KEY.trim().isEmpty()) {
+            LinearLayout builtin = new LinearLayout(ctx);
+            builtin.setOrientation(LinearLayout.VERTICAL);
+            builtin.setBackgroundResource(R.drawable.model_pill_bg);
+            builtin.setPadding(dp(14), dp(12), dp(14), dp(12));
+            TextView n = new TextView(ctx);
+            n.setText("内置模型 · " + com.shuochen.BuildConfig.BUILTIN_AI_MODEL);
+            n.setTextSize(15);
+            n.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            n.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary));
+            builtin.addView(n);
+            TextView d = new TextView(ctx);
+            d.setText("软件自带，开箱即用。API 地址与密钥不展示，也不能删除或编辑；要管理接口，请添加自己的模型。");
+            d.setTextSize(12);
+            d.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+            d.setPadding(0, dp(3), 0, 0);
+            builtin.addView(d);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.bottomMargin = dp(10);
+            modelCards.addView(builtin, blp);
+        }
         if (draftModels.isEmpty()) {
             TextView empty = new TextView(ctx);
             empty.setText(T.get(ctx, "cfg_model_empty_hint"));
@@ -511,7 +534,9 @@ public class ConfigActivity extends AppCompatActivity {
             elp.bottomMargin = dp(10);
             modelCards.addView(empty, elp);
         } else {
-            for (Config.ModelCfg m : draftModels) modelCards.addView(buildModelCard(m));
+            for (Config.ModelCfg m : draftModels) {
+                if (!isBuiltinModel(m)) modelCards.addView(buildModelCard(m));
+            }
         }
         boolean full = draftModels.size() >= Config.MAX_MODELS;
         modelAddBtn.setAlpha(full ? 0.45f : 1f);
@@ -584,7 +609,13 @@ public class ConfigActivity extends AppCompatActivity {
         card.addView(del, delLp);
         del.setOnClickListener(v -> confirmRemoveModel(cfg));
 
-        card.setOnClickListener(v -> showModelEditDialog(cfg));
+        card.setOnClickListener(v -> {
+            if (isBuiltinModel(cfg)) {
+                ToastUtil.showText(ctx, "", "内置模型不可查看 API 或编辑");
+                return;
+            }
+            showModelEditDialog(cfg);
+        });
         return card;
     }
 
@@ -724,7 +755,20 @@ public class ConfigActivity extends AppCompatActivity {
         m.extra = on ? extraEt.getText().toString().trim() : "";
     }
 
+    private boolean isBuiltinModel(Config.ModelCfg cfg) {
+        if (cfg == null || cfg.name == null) return false;
+        if (com.shuochen.BuildConfig.BUILTIN_AI_KEY == null
+                || com.shuochen.BuildConfig.BUILTIN_AI_KEY.trim().isEmpty()) return false;
+        if (!cfg.name.equals(com.shuochen.BuildConfig.BUILTIN_AI_MODEL)) return false;
+        return cfg.base == null || cfg.base.trim().isEmpty()
+                || cfg.base.trim().equals(com.shuochen.BuildConfig.BUILTIN_AI_BASE);
+    }
+
     private void confirmRemoveModel(final Config.ModelCfg cfg) {
+        if (isBuiltinModel(cfg)) {
+            ToastUtil.showText(ctx, "", "内置模型不可删除；只能删除自己添加的模型");
+            return;
+        }
         com.shuochen.util.AppDialog.confirm(ctx,
                 T.get(ctx, "cfg_model_del_title"),
                 T.fmt(ctx, "cfg_model_del_body", cfg.name),

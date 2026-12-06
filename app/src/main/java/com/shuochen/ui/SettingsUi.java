@@ -217,8 +217,7 @@ public class SettingsUi {
                 () -> nav(SubscriptionActivity.class));
         clickableCard(root, "ic_qqbot", "加入群聊", "QQ 群 1078799843",
                 this::openQqGroup);
-        clickableCard(root, "ic_cloud", "云同步", CloudSync.status(host),
-                () -> nav(LoginActivity.class));
+        buildAccountCards(root);
 
         // 更多功能入口卡片：点击跳转到独立页面，展示 8 个进阶功能
         clickableCard(root, "ic_fold", T.get(host, "settings_more_features"),
@@ -235,6 +234,89 @@ public class SettingsUi {
 
     private void nav(Class<?> cls) {
         onNavigate.accept(new Intent(host, cls));
+    }
+
+    private void buildAccountCards(LinearLayout root) {
+        if (!CloudSync.isLoggedIn(host)) {
+            clickableCard(root, "ic_cloud", "登录 / 注册云同步", "登录后换手机自动恢复聊天和头像",
+                    () -> nav(LoginActivity.class));
+            return;
+        }
+        clickableCard(root, "ic_cloud", "账户与云同步", CloudSync.email(host) + " · 已登录", () -> { });
+        clickableCard(root, "ic_cloud", "退出登录", "只退出本机，云端数据保留", this::doLogout);
+        String pending = CloudSync.deleteStatusText(host);
+        if (pending.isEmpty()) {
+            clickableCard(root, "ic_delete", "注销账号", "7 天冷静期，期间可取消", this::confirmDeleteAccount);
+        } else {
+            clickableCard(root, "ic_delete", "取消注销", pending, this::confirmCancelDelete);
+        }
+    }
+
+    private void refreshAccountUi() {
+        if (dialogMode) onClose.run();
+        else host.recreate();
+    }
+
+    private void doLogout() {
+        CloudSync.logout(host);
+        ToastUtil.show(host, "已退出登录");
+        refreshAccountUi();
+    }
+
+    private void confirmDeleteAccount() {
+        if (!CloudSync.isLoggedIn(host)) {
+            ToastUtil.show(host, "请先登录");
+            return;
+        }
+        String pending = CloudSync.deleteStatusText(host);
+        if (!pending.isEmpty()) {
+            ToastUtil.show(host, pending);
+            return;
+        }
+        com.shuochen.util.AppDialog.confirm(host, "注销账号",
+                "提交后进入 7 天冷静期，账号不会立即删除。\n\n冷静期内再次登录，点击「取消注销」即可恢复。\n7 天后云端聊天、头像和 AI 配置会被删除。",
+                "再想想", "申请注销", true, this::doRequestDelete);
+    }
+
+    private void confirmCancelDelete() {
+        com.shuochen.util.AppDialog.confirm(host, "取消注销",
+                "取消后账号继续保留，冷静期作废。",
+                "保留注销", "取消注销", false, this::doCancelDelete);
+    }
+
+    private void doRequestDelete() {
+        ToastUtil.show(host, "正在提交注销申请…");
+        new Thread(() -> {
+            try {
+                CloudSync.requestDelete(host);
+                host.runOnUiThread(() -> {
+                    ToastUtil.show(host, "已申请注销，7 天内可取消");
+                    refreshAccountUi();
+                });
+            } catch (Throwable t) {
+                host.runOnUiThread(() -> ToastUtil.show(host, "注销申请失败：" + brief(t)));
+            }
+        }, "cloud-delete").start();
+    }
+
+    private void doCancelDelete() {
+        new Thread(() -> {
+            try {
+                CloudSync.cancelDelete(host);
+                host.runOnUiThread(() -> {
+                    ToastUtil.show(host, "已取消注销，账号继续保留");
+                    refreshAccountUi();
+                });
+            } catch (Throwable t) {
+                host.runOnUiThread(() -> ToastUtil.show(host, "取消失败：" + brief(t)));
+            }
+        }, "cloud-cancel-delete").start();
+    }
+
+    private static String brief(Throwable t) {
+        String m = t.getMessage();
+        if (m == null) m = t.getClass().getSimpleName();
+        return m.length() > 160 ? m.substring(0, 160) : m;
     }
 
     private void openConfigModel() {
@@ -374,6 +456,7 @@ public class SettingsUi {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             host.startActivityForResult(Intent.createChooser(intent, T.get(host, "pet_skin_pick")), 1007);
         } catch (Exception e) {
@@ -823,18 +906,46 @@ public class SettingsUi {
 
     private void saveAvatarFromUri(android.net.Uri uri) {
         try {
+            // 先只读尺寸，避免用户选 50MP 原图直接 OOM；最长边压到 512px 再存。
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            java.io.InputStream probe = host.getContentResolver().openInputStream(uri);
+            if (probe == null) { ToastUtil.show(host, "avatar_read_fail"); return; }
+            android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+            probe.close();
+
+            int sample = 1;
+            int max = Math.max(bounds.outWidth, bounds.outHeight);
+            while (max / (sample * 2) >= 512) sample *= 2;
+
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
             java.io.InputStream is = host.getContentResolver().openInputStream(uri);
             if (is == null) { ToastUtil.show(host, "avatar_read_fail"); return; }
-            byte[] bytes = readAllBytes(is);
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is, null, opts);
             is.close();
+            if (bmp == null) { ToastUtil.showText(host, "", "图片格式不支持，换一张 JPG/PNG"); return; }
+
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            if (w > 512 || h > 512) {
+                float scale = 512f / Math.max(w, h);
+                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
+                        bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                if (scaled != bmp) bmp.recycle();
+                bmp = scaled;
+            }
             java.io.File f = new java.io.File(host.getFilesDir(), "avatar.jpg");
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
-                fos.write(bytes);
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fos);
             }
+            bmp.recycle();
             Config.setAvatar(host, "file:" + f.getAbsolutePath());
             if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+            com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
             ToastUtil.show(host, "avatar_updated");
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            AppLog.e("Avatar", "设置头像失败", e);
             ToastUtil.show(host, "avatar_set_fail");
         }
     }
@@ -857,6 +968,7 @@ public class SettingsUi {
                     }
                     Config.setAvatar(host, url);
                     if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+                    com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
                     ToastUtil.show(host, "avatar_updated");
                 });
     }
@@ -864,6 +976,7 @@ public class SettingsUi {
     private void resetAvatar() {
         Config.setAvatar(host, "");
         if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+        com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
         ToastUtil.show(host, "avatar_reset_done");
     }
 
@@ -1304,11 +1417,22 @@ public class SettingsUi {
         if (uri == null) return;
         ToastUtil.show(host, "import_start");
         AppLog.i("DeepSeekImport", "开始导入 " + uri);
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(host);
+        pd.setTitle("导入 DeepSeek 对话");
+        pd.setMessage("正在解析压缩包，请保持页面打开…");
+        pd.setCancelable(false);
+        try { pd.show(); } catch (Throwable ignored) { }
         com.shuochen.util.DeepSeekImporter.importZipAsync(host.getApplicationContext(), uri, r -> {
-            if (r == null) return;
+            try { if (pd.isShowing()) pd.dismiss(); } catch (Throwable ignored) { }
+            if (r == null) {
+                ToastUtil.show(host, "导入失败：没有返回结果");
+                return;
+            }
             if (r.conversations > 0 && onConversationsChanged != null) onConversationsChanged.run();
+            String msg = r.toString();
+            ToastUtil.showText(host, "", msg);
             com.shuochen.util.AppDialog.confirm(host, T.get(host, "import_done_title"),
-                    r.toString(), null, T.get(host, "common_ok"), false, null);
+                    msg, null, T.get(host, "common_ok"), false, null);
         });
     }
 

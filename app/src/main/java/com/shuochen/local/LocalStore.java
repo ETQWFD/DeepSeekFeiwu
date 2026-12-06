@@ -169,6 +169,23 @@ public final class LocalStore {
         return out;
     }
 
+    /** 搜索会话标题和消息正文，返回命中的会话 id。 */
+    public java.util.Set<Long> searchConversationIds(String query) {
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        if (query == null) return out;
+        String q = query.trim();
+        if (q.isEmpty()) return out;
+        String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        Cursor cur = db.rawQuery(
+                "SELECT DISTINCT c.id FROM conversations c LEFT JOIN messages m ON m.conv_id=c.id "
+                        + "WHERE c.title LIKE ? ESCAPE '\\' OR m.content LIKE ? ESCAPE '\\'",
+                new String[]{like, like});
+        try {
+            while (cur.moveToNext()) out.add(cur.getLong(0));
+        } finally { cur.close(); }
+        return out;
+    }
+
     /** 导出全部会话/文件夹/消息，供云端同步使用（含用户图片 data URL）。 */
     public String exportCloudJson() {
         JsonObject root = new JsonObject();

@@ -4,18 +4,23 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Base64;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.shuochen.BuildConfig;
 import com.shuochen.local.LocalStore;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
@@ -30,27 +35,29 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * 方案 A：客户端加密 + GitHub 私有仓库。
+ * 云同步：GitHub 私有仓库 + 客户端 AES-GCM。
  *
- * - 账号目录：user/<sha256(email)>/
- * - profile.json 明文保存 salt / verifier，不含密码
- * - chats.enc / ai.enc 用 PBKDF2(password) 派生密钥做 AES-GCM 加密
- * - 仓库 Token 由本机构建参数注入，不进入公开源码
- *
- * 风险：Token 被逆向提取后可删除仓库数据；但聊天/图片内容因加密不可读。
+ * 账号目录：user/<sha256(email)>/
+ * profile.json：明文账号信息（邮箱、salt、校验值、注销冷静期），方便管理员看清是谁的账号。
+ * accounts.json：明文总索引，列出邮箱与目录，不再需要猜 hash。
+ * chats.enc / ai.enc：聊天与 AI 配置仍然加密，避免 Token 泄露后聊天和 API Key 被直读。
+ * avatar.jpg：用户头像原图，换设备可恢复。
  */
 public final class CloudSync {
+
+    public static final long DELETE_COOL_MS = 7L * 24 * 60 * 60 * 1000;
 
     private static final String PREFS = "cloud_sync";
     private static final String K_EMAIL = "email";
     private static final String K_HASH = "hash";
     private static final String K_KEY = "key";
     private static final String K_LAST = "last_sync";
+    private static final String K_DELETE_DUE = "delete_due";
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(90, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
             .build();
     private static final ScheduledExecutorService SYNC = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "cloud-sync");
@@ -58,6 +65,7 @@ public final class CloudSync {
         return t;
     });
     private static volatile long pendingAt = 0L;
+    private static final AtomicBoolean SYNCING = new AtomicBoolean(false);
 
     private CloudSync() {}
 
@@ -86,6 +94,7 @@ public final class CloudSync {
     public static String status(Context c) {
         if (!isConfigured()) return "未配置云仓库";
         if (!isLoggedIn(c)) return "未登录";
+        if (isDeletePending(c)) return email(c) + " · 注销冷静期";
         return email(c);
     }
 
@@ -95,7 +104,29 @@ public final class CloudSync {
         return new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(new java.util.Date(t));
     }
 
+    public static boolean isDeletePending(Context c) {
+        return deleteDue(c) > 0;
+    }
+
+    public static long deleteDue(Context c) {
+        return sp(c).getLong(K_DELETE_DUE, 0);
+    }
+
+    /** 注销冷静期文案；空字符串表示没有申请注销。 */
+    public static String deleteStatusText(Context c) {
+        long due = deleteDue(c);
+        if (due <= 0) return "";
+        long left = due - System.currentTimeMillis();
+        if (left <= 0) return "冷静期已结束，下次联网将删除云端账号";
+        long days = left / (24L * 60 * 60 * 1000);
+        long hours = (left / (60L * 60 * 1000)) % 24;
+        if (days > 0) return "注销冷静期：" + days + " 天 " + hours + " 小时后删除";
+        return "注销冷静期：" + Math.max(1, hours) + " 小时后删除";
+    }
+
     public static void logout(Context c) {
+        // 退出时清掉本机头像，避免下一个账号登录后短暂看到上一个账号的头像。
+        try { Config.setAvatar(c, ""); } catch (Throwable ignored) { }
         sp(c).edit().clear().apply();
     }
 
@@ -123,10 +154,20 @@ public final class CloudSync {
             String verifier = opt(profile, "verifier");
             if (salt.isEmpty() || verifier.isEmpty()) throw new Exception("云端账号资料损坏");
             if (!sha256Hex(salt + ":" + password).equals(verifier)) throw new Exception("密码不正确");
-            byte[] key = deriveKey(password, Base64.decode(salt, Base64.DEFAULT));
+
+            long due = optLong(profile, "delete_due_at", 0);
+            if (due > 0 && System.currentTimeMillis() >= due) {
+                deleteUser(c, dir);
+                throw new Exception("账号已注销（7 天冷静期已结束）");
+            }
+            sp(c).edit().putLong(K_DELETE_DUE, due).apply();
+
+            int iter = (int) optLong(profile, "kdf_iter", 120000);
+            byte[] key = deriveKey(password, Base64.decode(salt, Base64.DEFAULT), iter);
             sp(c).edit().putString(K_EMAIL, email).putString(K_HASH, hash)
                     .putString(K_KEY, Base64.encodeToString(key, Base64.NO_WRAP)).apply();
-            // 先用云端快照恢复；云端为空才把本机数据推上去
+
+            // 登录即恢复：先拉云端快照；云端为空才把本机数据推上去。
             String encChats = getText(dir + "chats.enc");
             if (encChats != null && !encChats.trim().isEmpty()) {
                 String chats = decrypt(encChats, key);
@@ -139,6 +180,7 @@ public final class CloudSync {
             String encAi = getText(dir + "ai.enc");
             if (encAi != null && !encAi.trim().isEmpty()) applyAi(c, decrypt(encAi, key));
             else syncAi(c, key, dir);
+            applyAvatar(c, dir, profile);
         }
         r.conversations = LocalStore.get(c).listConversations().size();
         sp(c).edit().putLong(K_LAST, System.currentTimeMillis()).apply();
@@ -149,23 +191,27 @@ public final class CloudSync {
         SecureRandom rnd = new SecureRandom();
         byte[] salt = new byte[16];
         rnd.nextBytes(salt);
-        byte[] key = deriveKey(password, salt);
+        int iter = 60000;
+        byte[] key = deriveKey(password, salt, iter);
         JsonObject profile = new JsonObject();
         profile.addProperty("email", email);
         profile.addProperty("email_masked", mask(email));
         profile.addProperty("salt", Base64.encodeToString(salt, Base64.NO_WRAP));
         profile.addProperty("verifier", sha256Hex(Base64.encodeToString(salt, Base64.NO_WRAP) + ":" + password));
+        profile.addProperty("kdf_iter", iter);
         profile.addProperty("created_at", System.currentTimeMillis());
         profile.addProperty("plan", "normal");
-        profile.addProperty("version", 1);
+        profile.addProperty("version", 2);
         putText(c, dir + "profile.json", profile.toString(), "create user " + hash.substring(0, 8));
         putText(c, dir + "chats.enc", encrypt(LocalStore.get(c).exportCloudJson(), key), "init chats");
         syncAi(c, key, dir);
+        syncAvatar(c, key, dir);
+        upsertIndex(c, email, hash, 0);
         sp(c).edit().putString(K_EMAIL, email).putString(K_HASH, hash)
                 .putString(K_KEY, Base64.encodeToString(key, Base64.NO_WRAP)).apply();
     }
 
-    /** 手动/定时把本机数据推送到云端。 */
+    /** 把本机数据推送到云端。只应在消息完成/删除/导入/手动同步时调用。 */
     public static void syncNow(Context c) throws Exception {
         if (!isLoggedIn(c) || !isConfigured()) return;
         byte[] key = currentKey(c);
@@ -175,22 +221,88 @@ public final class CloudSync {
         String chats = LocalStore.get(c).exportCloudJson();
         putText(c, dir + "chats.enc", encrypt(chats, key), "sync chats");
         syncAi(c, key, dir);
+        syncAvatar(c, key, dir);
         sp(c).edit().putLong(K_LAST, System.currentTimeMillis()).apply();
     }
 
-    /** 聊天/删除/导入后调用；2 秒合并，避免每个 token 都打 GitHub。 */
+    /** 发送完成/删除/导入后调用；8 秒合并，避免每个 token 都打 GitHub。 */
     public static void requestSync(Context c) {
         if (!isLoggedIn(c) || !isConfigured()) return;
         pendingAt = System.currentTimeMillis();
         final Context app = c.getApplicationContext();
         SYNC.schedule(() -> {
             try {
-                // 只让最后一次请求真正执行
-                if (System.currentTimeMillis() - pendingAt < 1500) return;
-                syncNow(app);
+                if (System.currentTimeMillis() - pendingAt < 6000) return;
+                if (!SYNCING.compareAndSet(false, true)) return;
+                try { syncNow(app); } finally { SYNCING.set(false); }
             } catch (Throwable ignored) {
             }
-        }, 2, TimeUnit.SECONDS);
+        }, 8, TimeUnit.SECONDS);
+    }
+
+    /** 申请注销：写入 7 天冷静期，不立即删除。 */
+    public static void requestDelete(Context c) throws Exception {
+        requireLogin(c);
+        long now = System.currentTimeMillis();
+        long due = now + DELETE_COOL_MS;
+        String dir = userDir(c);
+        JsonObject p = readProfile(c, dir);
+        p.addProperty("delete_requested_at", now);
+        p.addProperty("delete_due_at", due);
+        putText(c, dir + "profile.json", p.toString(), "request delete");
+        sp(c).edit().putLong(K_DELETE_DUE, due).apply();
+        upsertIndex(c, email(c), sp(c).getString(K_HASH, ""), due);
+    }
+
+    /** 反悔：取消注销。 */
+    public static void cancelDelete(Context c) throws Exception {
+        requireLogin(c);
+        String dir = userDir(c);
+        JsonObject p = readProfile(c, dir);
+        p.remove("delete_requested_at");
+        p.remove("delete_due_at");
+        putText(c, dir + "profile.json", p.toString(), "cancel delete");
+        sp(c).edit().remove(K_DELETE_DUE).apply();
+        upsertIndex(c, email(c), sp(c).getString(K_HASH, ""), 0);
+    }
+
+    /** 启动/登录前检查到期注销；返回 true 表示本次已删除账号。 */
+    public static boolean checkDeleteDue(Context c) {
+        if (!isLoggedIn(c) || deleteDue(c) <= 0) return false;
+        if (System.currentTimeMillis() < deleteDue(c)) return false;
+        try {
+            deleteUser(c, userDir(c));
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void deleteUser(Context c, String dir) throws Exception {
+        deletePath(dir + "avatar.jpg");
+        deletePath(dir + "ai.enc");
+        deletePath(dir + "chats.enc");
+        deletePath(dir + "profile.json");
+        String hash = sp(c).getString(K_HASH, "");
+        removeIndex(c, hash);
+        logout(c);
+    }
+
+    private static void requireLogin(Context c) throws Exception {
+        if (!isLoggedIn(c)) throw new Exception("请先登录");
+        if (!isConfigured()) throw new Exception("云仓库令牌未配置");
+    }
+
+    private static String userDir(Context c) throws Exception {
+        String hash = sp(c).getString(K_HASH, "");
+        if (hash.isEmpty()) throw new Exception("尚未登录");
+        return "user/" + hash + "/";
+    }
+
+    private static JsonObject readProfile(Context c, String dir) throws Exception {
+        String text = getText(dir + "profile.json");
+        if (text == null || text.trim().isEmpty()) throw new Exception("云端账号资料不存在");
+        return JsonParser.parseString(text).getAsJsonObject();
     }
 
     private static void syncAi(Context c, byte[] key, String dir) throws Exception {
@@ -202,6 +314,68 @@ public final class CloudSync {
         ai.addProperty("source", "user");
         ai.addProperty("builtin_model", BuildConfig.BUILTIN_AI_MODEL);
         putText(c, dir + "ai.enc", encrypt(ai.toString(), key), "sync ai");
+    }
+
+    private static void syncAvatar(Context c, byte[] key, String dir) throws Exception {
+        String src = Config.getAvatar(c);
+        if (src == null) src = "";
+        if (src.isEmpty()) {
+            deletePath(dir + "avatar.jpg");
+            JsonObject p = readProfile(c, dir);
+            if (p.has("avatar")) {
+                p.remove("avatar");
+                putText(c, dir + "profile.json", p.toString(), "clear avatar");
+            }
+            return;
+        }
+        if (src.startsWith("http://") || src.startsWith("https://")) {
+            JsonObject p = readProfile(c, dir);
+            if (src.equals(opt(p, "avatar"))) return;
+            p.addProperty("avatar", src);
+            putText(c, dir + "profile.json", p.toString(), "sync avatar url");
+            return;
+        }
+        if (src.startsWith("file:")) {
+            File f = new File(src.substring(5));
+            if (f.isFile() && f.length() > 0 && f.length() <= 2 * 1024 * 1024) {
+                byte[] bytes = readFile(f);
+                String hash = sha256Hex(Base64.encodeToString(bytes, Base64.NO_WRAP));
+                JsonObject p = readProfile(c, dir);
+                if (hash.equals(opt(p, "avatar_hash"))) return;
+                putBase64(c, dir + "avatar.jpg", Base64.encodeToString(bytes, Base64.NO_WRAP), "sync avatar");
+                p.remove("avatar");
+                p.addProperty("avatar_hash", hash);
+                putText(c, dir + "profile.json", p.toString(), "sync avatar file");
+            }
+        }
+    }
+
+    private static void applyAvatar(Context c, String dir, JsonObject profile) {
+        try {
+            String url = opt(profile, "avatar");
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                Config.setAvatar(c, url);
+                return;
+            }
+            String b64 = getBase64(dir + "avatar.jpg");
+            if (b64 == null || b64.isEmpty()) return;
+            byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+            File f = new File(c.getFilesDir(), "avatar_cloud.jpg");
+            try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+            Config.setAvatar(c, "file:" + f.getAbsolutePath());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static byte[] readFile(File f) throws Exception {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            return out.toByteArray();
+        } finally { try { in.close(); } catch (Throwable ignored) { } }
     }
 
     private static void applyAi(Context c, String json) {
@@ -228,8 +402,8 @@ public final class CloudSync {
         }
     }
 
-    private static byte[] deriveKey(String password, byte[] salt) throws Exception {
-        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, 120_000, 256);
+    private static byte[] deriveKey(String password, byte[] salt, int iter) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, iter, 256);
         SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
         byte[] k = f.generateSecret(spec).getEncoded();
         spec.clearPassword();
@@ -273,11 +447,16 @@ public final class CloudSync {
     }
 
     private static String getText(String path) throws Exception {
+        String b64 = getBase64(path);
+        if (b64 == null || b64.isEmpty()) return b64;
+        return new String(Base64.decode(b64, Base64.DEFAULT), StandardCharsets.UTF_8);
+    }
+
+    private static String getBase64(String path) throws Exception {
         JsonObject o = getJson(path);
         if (o == null) return null;
         String content = opt(o, "content").replace("\n", "").replace("\r", "");
-        if (content.isEmpty()) return "";
-        return new String(Base64.decode(content, Base64.DEFAULT), StandardCharsets.UTF_8);
+        return content.isEmpty() ? "" : content;
     }
 
     private static JsonObject getJson(String path) throws Exception {
@@ -297,9 +476,13 @@ public final class CloudSync {
     }
 
     private static void putText(Context c, String path, String text, String message) throws Exception {
+        putBase64(c, path, Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP), message);
+    }
+
+    private static void putBase64(Context c, String path, String b64, String message) throws Exception {
         JsonObject body = new JsonObject();
         body.addProperty("message", message);
-        body.addProperty("content", Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
+        body.addProperty("content", b64);
         body.addProperty("branch", "main");
         JsonObject old = getJson(path);
         if (old != null && old.has("sha")) body.addProperty("sha", old.get("sha").getAsString());
@@ -316,11 +499,91 @@ public final class CloudSync {
         }
     }
 
+    private static void deletePath(String path) throws Exception {
+        JsonObject o = getJson(path);
+        if (o == null || !o.has("sha")) return;
+        JsonObject body = new JsonObject();
+        body.addProperty("message", "delete " + path);
+        body.addProperty("sha", o.get("sha").getAsString());
+        body.addProperty("branch", "main");
+        Request req = new Request.Builder().url(apiUrl(path))
+                .header("Authorization", "Bearer " + BuildConfig.CLOUD_GITHUB_TOKEN)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "DeepSeekFeiwu-Android")
+                .delete(RequestBody.create(JSON, body.toString())).build();
+        try (Response resp = HTTP.newCall(req).execute()) {
+            if (!resp.isSuccessful() && resp.code() != 404) {
+                String s = resp.body() == null ? "" : resp.body().string();
+                throw new Exception("云仓库删除失败 HTTP " + resp.code() + (s.isEmpty() ? "" : "：" + brief(s)));
+            }
+        }
+    }
+
+    /** 明文的账号总索引：一眼看到邮箱，而不是只看到 hash 目录。 */
+    private static void upsertIndex(Context c, String email, String hash, long deleteDue) throws Exception {
+        if (email == null || email.isEmpty() || hash == null || hash.isEmpty()) return;
+        String text = getText("accounts.json");
+        JsonArray arr = new JsonArray();
+        if (text != null && !text.trim().isEmpty()) {
+            try {
+                JsonElement e = JsonParser.parseString(text);
+                if (e.isJsonArray()) arr = e.getAsJsonArray();
+            } catch (Throwable ignored) { }
+        }
+        boolean hit = false;
+        for (int i = 0; i < arr.size(); i++) {
+            if (!arr.get(i).isJsonObject()) continue;
+            JsonObject o = arr.get(i).getAsJsonObject();
+            if (hash.equals(opt(o, "hash")) || email.equalsIgnoreCase(opt(o, "email"))) {
+                o.addProperty("email", email);
+                o.addProperty("hash", hash);
+                o.addProperty("updated_at", System.currentTimeMillis());
+                o.addProperty("delete_due_at", deleteDue);
+                hit = true;
+                break;
+            }
+        }
+        if (!hit) {
+            JsonObject o = new JsonObject();
+            o.addProperty("email", email);
+            o.addProperty("hash", hash);
+            o.addProperty("plan", "normal");
+            o.addProperty("created_at", System.currentTimeMillis());
+            o.addProperty("delete_due_at", deleteDue);
+            arr.add(o);
+        }
+        putText(c, "accounts.json", arr.toString(), "update accounts index");
+    }
+
+    private static void removeIndex(Context c, String hash) {
+        try {
+            String text = getText("accounts.json");
+            if (text == null || text.trim().isEmpty()) return;
+            JsonElement e = JsonParser.parseString(text);
+            if (!e.isJsonArray()) return;
+            JsonArray arr = e.getAsJsonArray();
+            JsonArray next = new JsonArray();
+            for (JsonElement it : arr) {
+                if (it.isJsonObject() && hash.equals(opt(it.getAsJsonObject(), "hash"))) continue;
+                next.add(it);
+            }
+            putText(c, "accounts.json", next.toString(), "remove account index");
+        } catch (Throwable ignored) { }
+    }
+
     private static String opt(JsonObject o, String k) {
         try {
             return o != null && o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : "";
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    private static long optLong(JsonObject o, String k, long def) {
+        try {
+            return o != null && o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsLong() : def;
+        } catch (Throwable t) {
+            return def;
         }
     }
 

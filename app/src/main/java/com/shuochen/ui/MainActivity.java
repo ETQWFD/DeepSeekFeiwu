@@ -107,6 +107,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private final Set<Long> expandedFolders = new HashSet<>();
     private boolean foldersInitialized = false;
     private ConversationAdapter convAdapter;
+    private android.widget.EditText convSearch;
     private TextView tvConversationsTitle;
     private View btnExitSelection;
     private View sidebarSelectionBar;
@@ -370,6 +371,16 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         tuneList(rvConversations);
         convAdapter = new ConversationAdapter();
         rvConversations.setAdapter(convAdapter);
+        convSearch = findViewById(R.id.etConvSearch);
+        if (convSearch != null) {
+            convSearch.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(android.text.Editable e) {
+                    loadConversations();
+                }
+            });
+        }
 
         tvConversationsTitle = findViewById(R.id.tvConversationsTitle);
         btnExitSelection = findViewById(R.id.btnExitSelection);
@@ -481,15 +492,6 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         assets.into(findViewById(R.id.offlineIcon), "ic_offline");
         T.onReady(() -> chatAdapter.notifyDataSetChanged());
 
-        // 首次启动展示云同步登录页；用户可直接返回，继续游客使用。
-        try {
-            android.content.SharedPreferences once = getSharedPreferences("cloud_login_once", MODE_PRIVATE);
-            if (!com.shuochen.util.CloudSync.isLoggedIn(this) && !once.getBoolean("shown", false)) {
-                once.edit().putBoolean("shown", true).apply();
-                startActivity(new Intent(this, LoginActivity.class));
-            }
-        } catch (Throwable ignored) { }
-
         // QQ 机器人回合结束广播（同包，禁止外部伪造）
         try {
             IntentFilter f = new IntentFilter(com.shuochen.local.QqBot.ACTION_TURN_DONE);
@@ -519,8 +521,24 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             return;
         }
         refreshModelPill();
+        if (com.shuochen.util.Config.getAvatar(this) != null
+                && !com.shuochen.util.Config.getAvatar(this).isEmpty()) {
+            applyUserAvatar(findViewById(R.id.navHomeAvatar));
+        }
         // 后台（QQ 机器人）可能新建了会话，回到前台刷新列表
         try { loadConversations(); } catch (Throwable ignored) { }
+        // 注销冷静期到期：联网删除云端账号与本机会话，避免用户以为账号还在。
+        if (com.shuochen.util.CloudSync.deleteDue(this) > 0
+                && System.currentTimeMillis() >= com.shuochen.util.CloudSync.deleteDue(this)) {
+            new Thread(() -> {
+                if (com.shuochen.util.CloudSync.checkDeleteDue(this)) {
+                    runOnUiThread(() -> {
+                        ToastUtil.showText(this, "", "账号注销冷静期已结束，云端账号已删除");
+                        loadConversations();
+                    });
+                }
+            }, "cloud-delete-due").start();
+        }
         // 弹窗/其它页面关闭后系统可能把状态栏恢复出来，这里再隐一次
         Fullscreen.applyIfTablet(this);
         // 从“所有文件访问”设置页返回：已授权就补建 shuochen 目录
@@ -1425,6 +1443,16 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         LocalStore store = LocalStore.get(this);
         conversations.clear();
         conversations.addAll(store.listConversations());
+        if (convSearch != null) {
+            String q = convSearch.getText() == null ? "" : convSearch.getText().toString().trim();
+            if (!q.isEmpty()) {
+                java.util.Set<Long> hit = store.searchConversationIds(q);
+                java.util.Iterator<com.shuochen.api.Models.Conversation> it = conversations.iterator();
+                while (it.hasNext()) {
+                    if (!hit.contains(it.next().id)) it.remove();
+                }
+            }
+        }
         folders.clear();
         folders.addAll(store.listFolders());
         if (!foldersInitialized) {
@@ -1446,7 +1474,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         convAdapter.notifyDataSetChanged();
         updateSelectionUi();
         // 当前会话可能已被「数据管理」删除：自愈回到欢迎页，避免停留在空白会话
-        if (currentConvId != 0) {
+        String searchNow = convSearch == null || convSearch.getText() == null ? "" : convSearch.getText().toString().trim();
+        if (currentConvId != 0 && searchNow.isEmpty()) {
             boolean exists = false;
             for (com.shuochen.api.Models.Conversation c : conversations) {
                 if (c.id == currentConvId) { exists = true; break; }
@@ -1735,7 +1764,6 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         hideKeyboard();
         clearPendingImage();
         chatAdapter.addUserImage(content, img, userMsgId);
-        com.shuochen.util.CloudSync.requestSync(this);
         chatAdapter.addAssistant(deepThinking);   // 固化发起时的深度思考状态，"正在处理"图标据此稳定显示
         setProcessing(true);
         forceScrollBottom();
@@ -3622,6 +3650,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
         intent.setType("image/*");
         intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(android.content.Intent.createChooser(intent, T.get(this, "avatar_pick_title")), 1003);
         } catch (Exception e) {
@@ -3632,18 +3661,42 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     /** 把选中的本地图片复制到内部存储并应用 */
     private void saveAvatarFromUri(android.net.Uri uri) {
         try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            java.io.InputStream probe = getContentResolver().openInputStream(uri);
+            if (probe == null) { ToastUtil.show(this, "avatar_read_fail"); return; }
+            android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+            probe.close();
+            int sample = 1;
+            int max = Math.max(bounds.outWidth, bounds.outHeight);
+            while (max / (sample * 2) >= 512) sample *= 2;
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
             java.io.InputStream is = getContentResolver().openInputStream(uri);
             if (is == null) { ToastUtil.show(this, "avatar_read_fail"); return; }
-            byte[] bytes = readAllBytes(is);
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is, null, opts);
             is.close();
+            if (bmp == null) { ToastUtil.showText(this, "", "图片格式不支持，换一张 JPG/PNG"); return; }
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            if (w > 512 || h > 512) {
+                float scale = 512f / Math.max(w, h);
+                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
+                        bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                if (scaled != bmp) bmp.recycle();
+                bmp = scaled;
+            }
             java.io.File f = new java.io.File(getFilesDir(), "avatar.jpg");
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
-                fos.write(bytes);
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fos);
             }
+            bmp.recycle();
             Config.setAvatar(this, "file:" + f.getAbsolutePath());
             if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+            applyUserAvatar(findViewById(R.id.navHomeAvatar));
+            com.shuochen.util.CloudSync.requestSync(getApplicationContext());
             ToastUtil.show(this, "avatar_updated");
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            com.shuochen.util.AppLog.e("Avatar", "设置头像失败", e);
             ToastUtil.show(this, "avatar_set_fail");
         }
     }
@@ -3666,6 +3719,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             }
             Config.setAvatar(this, url);
             if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+            applyUserAvatar(findViewById(R.id.navHomeAvatar));
+            com.shuochen.util.CloudSync.requestSync(getApplicationContext());
             ToastUtil.show(this, "avatar_updated");
         });
     }
@@ -3674,6 +3729,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private void resetAvatar() {
         Config.setAvatar(this, "");
         if (settingsAvatar != null) applyUserAvatar(settingsAvatar);
+        applyAppIconRounded(findViewById(R.id.navHomeAvatar));
+        com.shuochen.util.CloudSync.requestSync(getApplicationContext());
         ToastUtil.show(this, "avatar_reset_done");
     }
 
@@ -5041,12 +5098,6 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             updateOffline(true);
             ToastUtil.show(this, "net_still_fail");
         }
-    }
-
-    @Override protected void onStop() {
-        super.onStop();
-        // 进入后台时兜底同步一次：设置里改完 AI 配置、或最后一条消息尚未触发同步时也能上云。
-        try { com.shuochen.util.CloudSync.requestSync(this); } catch (Throwable ignored) { }
     }
 
     @Override protected void onDestroy() {

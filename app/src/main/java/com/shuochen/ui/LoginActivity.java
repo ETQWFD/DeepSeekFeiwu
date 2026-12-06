@@ -93,6 +93,39 @@ public class LoginActivity extends AppCompatActivity {
         status.setPadding(dp(4), 0, dp(4), dp(12));
         root.addView(status);
 
+        boolean isLogged = CloudSync.isLoggedIn(this);
+        if (isLogged) {
+            TextView card = new TextView(this);
+            card.setText("已登录\n" + CloudSync.email(this) + "\n" + CloudSync.deleteStatusText(this));
+            card.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            card.setTextSize(15);
+            card.setLineSpacing(dp(8), 1f);
+            card.setPadding(dp(18), dp(18), dp(18), dp(18));
+            GradientDrawable cbg = new GradientDrawable();
+            cbg.setCornerRadius(dp(18));
+            cbg.setColor(ContextCompat.getColor(this, R.color.settings_card));
+            cbg.setStroke(dp(1), ContextCompat.getColor(this, R.color.border));
+            card.setBackground(cbg);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.bottomMargin = dp(14);
+            root.addView(card, clp);
+
+            TextView backBtn = action("返回", true);
+            backBtn.setOnClickListener(v -> finish());
+            root.addView(backBtn, actionLp());
+
+            TextView tip = new TextView(this);
+            tip.setText("聊天和头像会在消息完成后自动同步；退出登录、注销账号请到「设置 → 账户与云同步」。");
+            tip.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tip.setTextSize(12);
+            tip.setLineSpacing(dp(4), 1f);
+            tip.setPadding(dp(4), dp(6), dp(4), 0);
+            root.addView(tip);
+            com.shuochen.util.TopScrim.apply(this, sv);
+            return sv;
+        }
+
         etEmail = input("QQ 邮箱 / 邮箱", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         etPassword = input("密码（至少 6 位）", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         etEmail.setText(CloudSync.email(this));
