@@ -2,8 +2,8 @@
 
 - 版本：V5.17（versionCode 23）
 - APK：`deepseek_feiwu_V5.17.apk`
-- MD5：`e9608788ba710bba859a10e859da932a`
-- SHA-256：`e39086dd75d7445177b3a74809a3a521282b679363110a39b1c97d394a203435`
+- MD5：`1ce18e823dbbd671d83b31c52c486dee`
+- SHA-256：`06adc1af5b51ed7cb0327fcc92507a05074febccd8b741da7bf92089a8ff1f1e`
 - 官网：https://etqwfd.github.io/DeepSeekFeiwu/
 - 公开仓库：https://github.com/ETQWFD/DeepSeekFeiwu
 - 私有数据仓库：https://github.com/ETQWFD/DeepSeekFeiwu-Cloud
