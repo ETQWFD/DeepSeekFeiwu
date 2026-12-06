@@ -791,8 +791,12 @@ public final class LocalEngine {
                 // 能力行为提示（system 消息置于最前）；个性化入口可自定义 AI 提示，追加在最前
                 JsonObject sysCap = new JsonObject();
                 sysCap.addProperty("role", "system");
-                // 身份固定：不再读取可编辑的人格/自定义提示词，避免用户改掉开发者身份。
-                String sysContent = SYSTEM_CAPABILITIES;
+                // 身份固定：不再读取可编辑的人格/自定义提示词，避免用户改掉开发者身份；
+                // 但仍保留已启用插件的技能提示，避免“去个性化”把插件能力一起删掉。
+                String skillsPrompt = com.shuochen.util.PlazaStore.buildSkillsPrompt(app);
+                String sysContent = skillsPrompt.isEmpty()
+                        ? SYSTEM_CAPABILITIES
+                        : skillsPrompt + "\n\n" + SYSTEM_CAPABILITIES;
                 // 记忆库 + 知识库注入：取本轮最后一条用户输入作为知识检索词
                 String lastUserText = "";
                 for (int i = history.size() - 1; i >= 0; i--) {

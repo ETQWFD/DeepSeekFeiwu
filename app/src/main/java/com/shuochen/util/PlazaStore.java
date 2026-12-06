@@ -228,9 +228,16 @@ public final class PlazaStore {
     /** 拼装最终 system 提示词：人格/自定义打底 + 已启用技能片段叠加 */
     public static String buildSystemPrompt(Context c) {
         String base = Config.getSystemPrompt(c);
+        String skills = buildSkillsPrompt(c);
+        if (base == null || base.trim().isEmpty()) return skills;
+        return skills.isEmpty() ? base : base + "\n\n" + skills;
+    }
+
+    /** 只拼已启用技能片段；个性化被移除后，聊天仍保留插件/技能能力。 */
+    public static String buildSkillsPrompt(Context c) {
         Set<String> ids = enabledSkillIds(c);
-        if (ids.isEmpty()) return base;
-        StringBuilder sb = new StringBuilder(base == null ? "" : base);
+        if (ids.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
         for (String id : ids) {
             String p = cachedSkillPrompt(c, id);
             if (p == null || p.trim().isEmpty()) continue;
