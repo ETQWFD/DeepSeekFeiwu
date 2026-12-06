@@ -1372,6 +1372,12 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
                     iv.setMaxWidth(Math.min(Layouts.bubbleMax(ctx, 0.55f), dp(220)));   // 网页版 .bubble-img 上限 220
                     iv.setMaxHeight(dp(240));
                     iv.setPadding(dp(2), dp(2), dp(2), dp(4));
+                    iv.setClickable(true);
+                    iv.setOnClickListener(v -> {
+                        if (imageOpenListener != null) {
+                            imageOpenListener.open(it.image, T.get(ctx, "chat_image_only"));
+                        }
+                    });
                     userCol.addView(iv);
                 }
             }

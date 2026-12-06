@@ -2121,6 +2121,15 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     /** 点击生成的图片：弹窗查看大图并支持保存到设备 */
     private void openImage(String path, String name) {
         try {
+            // 用户上传的图片在消息里存的是 data URL；直接解码全屏查看，不再当成文件路径。
+            if (path != null && path.startsWith("data:")) {
+                int comma = path.indexOf(',');
+                if (comma > 0) {
+                    byte[] data = android.util.Base64.decode(path.substring(comma + 1), android.util.Base64.DEFAULT);
+                    showImageBytes(data, name);
+                    return;
+                }
+            }
             // 本地生成的图片（云端生图/本地生图）返回的都是绝对路径（如 StRCode/PNG/xxx.png）。
             // 与缩略图渲染保持一致（buildImageReadyView 里用 path.startsWith("/") 判定本地文件）：
             // 绝对路径必须直接读取，不能再当成相对路径拼到 workspaceDir() 下，否则路径变成
