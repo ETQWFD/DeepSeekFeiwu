@@ -54,7 +54,9 @@ public final class Config {
 
     /** 是否已配置模型（未配置过返回 false，用于决定是否显示品牌图标还是默认图标） */
     public static boolean isModelConfigured(Context c) {
-        return !sp(c).getString("model", "").trim().isEmpty();
+        if (!sp(c).getString("model", "").trim().isEmpty()) return true;
+        // 内置 AI 已注入时直接视为已配置，避免输入框显示“选择模型”而实际已经能聊。
+        return BuildConfig.BUILTIN_AI_KEY != null && !BuildConfig.BUILTIN_AI_KEY.trim().isEmpty();
     }
 
     public static void setModel(Context c, String v) {
