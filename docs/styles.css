@@ -113,3 +113,18 @@ footer{max-width:1120px;margin:0 auto;padding:26px 24px 40px;border-top:1px soli
   .demo{padding-top:56px}
   footer{display:block;text-align:center;line-height:2}
 }
+
+/* GitHub 图标 + 加群 */
+.top-right{display:flex;align-items:center;gap:14px}
+.gh{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:#111318;background:rgba(255,255,255,.72);border:1px solid var(--line);text-decoration:none;transition:transform .2s ease,background .2s ease}
+.gh:hover{transform:translateY(-2px);background:#fff}
+.actions{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:34px}
+.actions .download{margin:0}
+.group{display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.72);color:#111318;text-decoration:none;font-size:14px;font-weight:650;transition:transform .2s ease,background .2s ease}
+.group:hover{transform:translateY(-2px);background:#fff}
+@media (max-width:820px){
+  .top-right{gap:8px}
+  .gh{width:34px;height:34px}
+  .actions{flex-direction:column;gap:10px}
+  .actions .download,.group{width:min(320px,88vw);justify-content:center}
+}
