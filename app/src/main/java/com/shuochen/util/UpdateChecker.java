@@ -29,30 +29,18 @@ public final class UpdateChecker {
     public static final String URL =
             "https://api.github.com/repos/ETQWFD/DeepSeekFeiwu/releases/latest";
 
+    /** GitHub API 被限流时的静态兜底，放在官网 Pages 上，不需要 Token。 */
+    public static final String FALLBACK =
+            "https://etqwfd.github.io/DeepSeekFeiwu/version.json";
+
     public static void check(final Activity host, final boolean silentIfLatest) {
         new Thread(() -> {
+            String tag = "", notes = "", apk = "";
             try {
-                okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
-                        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-                        .build();
-                okhttp3.Request req = new okhttp3.Request.Builder()
-                        .url(URL)
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "DeepSeekFeiwu-Android")
-                        .build();
-                String body;
-                try (okhttp3.Response resp = client.newCall(req).execute()) {
-                    if (!resp.isSuccessful() || resp.body() == null) {
-                        throw new Exception("HTTP " + resp.code());
-                    }
-                    body = resp.body().string();
-                }
-                JsonObject o = com.google.gson.JsonParser.parseString(body).getAsJsonObject();
-                String tag = o.has("tag_name") ? o.get("tag_name").getAsString() : "";
-                String notes = o.has("body") && !o.get("body").isJsonNull()
+                JsonObject o = fetchRelease(URL);
+                tag = o.has("tag_name") ? o.get("tag_name").getAsString() : "";
+                notes = o.has("body") && !o.get("body").isJsonNull()
                         ? o.get("body").getAsString() : "";
-                String apk = "";
                 if (o.has("assets") && o.get("assets").isJsonArray()) {
                     for (com.google.gson.JsonElement e : o.getAsJsonArray("assets")) {
                         if (!e.isJsonObject()) continue;
@@ -65,27 +53,61 @@ public final class UpdateChecker {
                         }
                     }
                 }
-                final String fTag = tag, fNotes = notes, fApk = apk;
-                host.runOnUiThread(() -> {
-                    if (fTag == null || fTag.trim().isEmpty()) {
-                        if (!silentIfLatest) ToastUtil.show(host, "update_check_fail");
-                        return;
-                    }
-                    if (sameVersion(host, fTag)) {
-                        if (!silentIfLatest) {
-                            ToastUtil.showFmt(host, "update_latest", versionName(host));
-                        }
-                        return;
-                    }
-                    showUpdateDialog(host, fTag, fApk, fNotes, false);
-                });
-            } catch (Throwable t) {
-                AppLog.w("Update", "check failed " + t.getMessage());
-                host.runOnUiThread(() -> {
-                    if (!silentIfLatest) ToastUtil.show(host, "update_check_fail");
-                });
+            } catch (Throwable apiError) {
+                AppLog.w("Update", "GitHub API failed, fallback to Pages: " + apiError.getMessage());
             }
+            if (tag.isEmpty() || apk.isEmpty()) {
+                try {
+                    JsonObject o = fetchRelease(FALLBACK);
+                    tag = opt(o, "tag");
+                    if (tag.isEmpty()) tag = opt(o, "version");
+                    notes = opt(o, "notes");
+                    apk = opt(o, "apk");
+                } catch (Throwable fallbackError) {
+                    AppLog.w("Update", "fallback failed " + fallbackError.getMessage());
+                }
+            }
+            final String fTag = tag, fNotes = notes, fApk = apk;
+            host.runOnUiThread(() -> {
+                if (fTag == null || fTag.trim().isEmpty()) {
+                    if (!silentIfLatest) ToastUtil.show(host, "update_check_fail");
+                    return;
+                }
+                if (sameVersion(host, fTag)) {
+                    if (!silentIfLatest) {
+                        ToastUtil.showFmt(host, "update_latest", versionName(host));
+                    }
+                    return;
+                }
+                showUpdateDialog(host, fTag, fApk, fNotes, false);
+            });
         }, "update-check").start();
+    }
+
+    private static JsonObject fetchRelease(String url) throws Exception {
+        okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .build();
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "DeepSeekFeiwu-Android")
+                .build();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw new Exception("HTTP " + resp.code());
+            }
+            return com.google.gson.JsonParser.parseString(resp.body().string()).getAsJsonObject();
+        }
+    }
+
+    private static String opt(JsonObject o, String k) {
+        try {
+            return o != null && o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static boolean sameVersion(Context c, String tag) {

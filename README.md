@@ -4,7 +4,7 @@
 
 ## 下载
 
-- 最新 APK：`deepseek_废物_V5.22.apk`（181,741,627 字节，约 174 MB）
+- 最新 APK：`deepseek_废物_V5.22.apk`（181,969,501 字节，约 174 MB）
 - 支持 Android 8.0+，arm64-v8a / armeabi-v7a
 - 官网：https://etqwfd.github.io/DeepSeekFeiwu/
 - 云仓库：https://github.com/ETQWFD/DeepSeekFeiwu-Cloud
