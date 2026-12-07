@@ -104,7 +104,7 @@ footer{max-width:1120px;margin:0 auto;padding:26px 24px 40px;border-top:1px soli
   .top{padding:16px 18px}
   main{padding:0 18px}
   .hero{padding:56px 0 10px}
-  .hero h1{font-size:clamp(42px,13vw,64px)}
+  .hero h1{font-size:clamp(32px,8.8vw,46px);line-height:1.02;letter-spacing:-.045em}
   .pc{display:none}
   .stage{height:590px;margin-top:38px}
   .phone.main{width:220px}
