@@ -44,9 +44,11 @@ public class SubscriptionScreenshotTest {
         Dialog d = ShadowDialog.getLatestDialog();
         if (d == null || !d.isShowing()) throw new AssertionError("upgrade dialog not shown");
         View dv = d.getWindow().getDecorView();
-        int w = 720, h = 900;
+        int w = 720;
         dv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.AT_MOST));
+        int h = Math.max(1, dv.getMeasuredHeight());
+        System.out.println("popup measured height=" + h);
         dv.layout(0, 0, w, h);
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         dv.draw(new Canvas(bmp));
