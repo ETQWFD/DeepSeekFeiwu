@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 全部文案内置（res 标准方式），无网络依赖 -->
 <resources>
-    <string name="app_name">deepseek_feiwu_V5</string>
-    <string name="accessibility_label">deepseek_feiwu_V5 眼睛</string>
+    <string name="app_name">deepseek_废物</string>
+    <string name="accessibility_label">deepseek_废物 眼睛</string>
     <string name="accessibility_desc">让 AI 读取当前屏幕上的文字和控件描述，并在你明确要求时点击、输入、滑动、打开 App。付款、转账、密码、验证码、提交订单等敏感操作默认拦截，需你确认后才执行；屏幕内容仅在本机处理。</string>
     <string name="album_open_fail">无法打开相册</string>
     <string name="image_read_fail">图片读取失败</string>
     <string name="image_process_fail">图片处理失败</string>
     <string name="photo_permission_denied">需要相册权限才能选择照片</string>
     <string name="photo_empty">相册里暂无照片</string>
-    <string name="ai_no_response">抱歉，deepseek_feiwu_V5 暂时无法响应</string>
+    <string name="ai_no_response">抱歉，deepseek_废物 暂时无法响应</string>
     <string name="chat_generation_interrupted">生成被中断</string>
-    <string name="ai_processing">deepseek_feiwu_V5 正在处理…</string>
+    <string name="ai_processing">deepseek_废物 正在处理…</string>
     <string name="api_err_bad_resp">服务器响应异常（HTTP %1$s）</string>
     <string name="api_err_bad_resp_plain">服务器响应异常</string>
     <string name="api_err_download_http">下载失败（HTTP %1$s）</string>
@@ -66,7 +66,7 @@
     <string name="desc_offline">断网</string>
     <string name="desc_remove_image">移除图片</string>
     <string name="desc_upload_image">上传图片</string>
-    <string name="home">deepseek_feiwu_V5</string>
+    <string name="home">deepseek_废物</string>
     <string name="nav_terminal">终端</string>
     <string name="net_restored">网络已恢复</string>
     <string name="net_still_fail">仍然无法连接网络</string>
@@ -112,7 +112,7 @@
     <string name="about_download">下载新版</string>
     <string name="about_official">项目官网</string>
     <string name="about_privacy">隐私政策</string>
-    <string name="privacy_content">ETC 隐私政策\n\n生效日期：2026年11月26日\n\n这份政策说清楚一件事：deepseek_feiwu_v1（下面简称“本应用”，品牌 ETC）怎么用你的数据。简单讲，这是个装在你手机上的本地 AI 助手，没有我们自己的服务器来收你的东西。你配置好模型接口之后，对话、文件、命令基本都在本机跑。下面慢慢说。\n\n一、哪些东西只留在本机\n本应用不要你注册账号，也不要手机号、邮箱、通讯录。没有埋点，也没有一个能收走你信息的后台。下面这些数据只存在你的设备里，我们自己拿不到：\n1. 聊天记录：跟 AI 的对话、历史会话；\n2. 你填的设置：接口地址、API Key、模型名、语速、主题这些；\n3. 文件和生成物：AI 帮你建的 Word、Excel、PPT、CSV，还有下载的东西；\n4. 工作区：/storage/emulated/0/deepseek_feiwu_v1/Workspace，终端里的 /root/Workspace 就是它，两边看到的是同一份文件；\n5. 别的偏好：头像、记忆库、知识库内容、定时任务、MCP 服务配置。\n这些都在应用自己的目录或者上面那个工作区里，卸载应用就跟着清掉了。\n\n二、什么时候会连到外面\n本应用没有自建服务端。只有几种情况才会往外发请求，而且基本都是你自己在设置里配的：\n1. 对话和图片生成：你输入的文字会发到你填的模型接口（OpenAI 兼容格式），由那家服务商处理，怎么存怎么做是它们的政策，我们管不着也看不到；\n2. 语音朗读：如果用“模型语音”，要读的句子会发到你配的语音合成接口；用系统语音的话就在本机合成，不联网；\n3. QQ 机器人：你在设置里开了这个开关、填了 AppID 和 AppSecret，QQ 上收到的消息才会通过当前模型回复。不开就完全不连；\n4. 抓取网页、下载链接：按你给的地址去访问，数据由那个网站按它自己的规则处理；\n5. 检查更新：本版本不联网检查更新，不会把包名或设备信息发给任何服务器；\n6. 关于页的官网、群聊入口：点进去是跳到浏览器或 QQ，适用它们各自的政策。\n一句话，除了你主动配的接口和主动点的链接，本应用不会把你的东西往外传。\n\n三、本地工具和文件操作\n你授权之后，AI 可以调用本地工具读文件、写文件、生成文档、在终端里执行命令。这些都在你这台机器上完成。碰到删文件、覆盖、执行系统命令这类动作，应用会先弹出来问你，你点了才会做。你没操作的时候，应用不会自己把本地文件传出去。\n顺便说一句，AI 输出里的公式是以源码文本显示的，不做数学渲染，也不会为了渲染去加载网页控件或字体。\n\n四、用到的权限\n权限都是功能需要才申请，不会拿去做别的事：\n1. 网络（INTERNET / ACCESS_NETWORK_STATE）：连你配的接口、访问你给的网址、查更新；\n2. 相册读取：选头像；\n3. 存储读写：把文档、图片、生成文件存到公共目录，系统会单独弹窗问你；\n4. 通知（POST_NOTIFICATIONS）：后台任务跑完了提醒你一下；\n5. 后台运行（前台服务、唤醒锁、电池优化白名单）：让长任务在后台别被系统杀掉；\n6. 振动：扫码之类的交互反馈；\n7. 开机启动、闹钟：定时任务的到点触发。\n\n五、关于未成年人\n本应用不专门收集未成年人的信息，也没有禁止未成年人使用。如果是未成年人在用，建议让家长陪着一起看这份说明，往第三方接口里填东西的时候留个心眼，别把身份证、家庭住址这类敏感信息写进去。\n\n六、这份政策会变吗\n会。功能加了、改了，或者法规有要求，我们就会更新这一页，最新版始终在这里。改动比较大的时候，会在应用里提示一声。更新后你接着用，就当你看过并认可了新的版本。\n\n七、怎么联系我们\n有疑问、建议，或者想反馈问题，按下面找我们：\n联系邮箱：2416444244@qq.com</string>
+    <string name="privacy_content">ETC 隐私政策\n\n生效日期：2026年11月26日\n\n这份政策说清楚一件事：deepseek_废物（下面简称“本应用”，品牌 ETC）怎么用你的数据。简单讲，这是个装在你手机上的本地 AI 助手，没有我们自己的服务器来收你的东西。你配置好模型接口之后，对话、文件、命令基本都在本机跑。下面慢慢说。\n\n一、哪些东西只留在本机\n本应用不要你注册账号，也不要手机号、邮箱、通讯录。没有埋点，也没有一个能收走你信息的后台。下面这些数据只存在你的设备里，我们自己拿不到：\n1. 聊天记录：跟 AI 的对话、历史会话；\n2. 你填的设置：接口地址、API Key、模型名、语速、主题这些；\n3. 文件和生成物：AI 帮你建的 Word、Excel、PPT、CSV，还有下载的东西；\n4. 工作区：/storage/emulated/0/deepseek_feiwu_v1/Workspace，终端里的 /root/Workspace 就是它，两边看到的是同一份文件；\n5. 别的偏好：头像、记忆库、知识库内容、定时任务、MCP 服务配置。\n这些都在应用自己的目录或者上面那个工作区里，卸载应用就跟着清掉了。\n\n二、什么时候会连到外面\n本应用没有自建服务端。只有几种情况才会往外发请求，而且基本都是你自己在设置里配的：\n1. 对话和图片生成：你输入的文字会发到你填的模型接口（OpenAI 兼容格式），由那家服务商处理，怎么存怎么做是它们的政策，我们管不着也看不到；\n2. 语音朗读：如果用“模型语音”，要读的句子会发到你配的语音合成接口；用系统语音的话就在本机合成，不联网；\n3. QQ 机器人：你在设置里开了这个开关、填了 AppID 和 AppSecret，QQ 上收到的消息才会通过当前模型回复。不开就完全不连；\n4. 抓取网页、下载链接：按你给的地址去访问，数据由那个网站按它自己的规则处理；\n5. 检查更新：本版本不联网检查更新，不会把包名或设备信息发给任何服务器；\n6. 关于页的官网、群聊入口：点进去是跳到浏览器或 QQ，适用它们各自的政策。\n一句话，除了你主动配的接口和主动点的链接，本应用不会把你的东西往外传。\n\n三、本地工具和文件操作\n你授权之后，AI 可以调用本地工具读文件、写文件、生成文档、在终端里执行命令。这些都在你这台机器上完成。碰到删文件、覆盖、执行系统命令这类动作，应用会先弹出来问你，你点了才会做。你没操作的时候，应用不会自己把本地文件传出去。\n顺便说一句，AI 输出里的公式是以源码文本显示的，不做数学渲染，也不会为了渲染去加载网页控件或字体。\n\n四、用到的权限\n权限都是功能需要才申请，不会拿去做别的事：\n1. 网络（INTERNET / ACCESS_NETWORK_STATE）：连你配的接口、访问你给的网址、查更新；\n2. 相册读取：选头像；\n3. 存储读写：把文档、图片、生成文件存到公共目录，系统会单独弹窗问你；\n4. 通知（POST_NOTIFICATIONS）：后台任务跑完了提醒你一下；\n5. 后台运行（前台服务、唤醒锁、电池优化白名单）：让长任务在后台别被系统杀掉；\n6. 振动：扫码之类的交互反馈；\n7. 开机启动、闹钟：定时任务的到点触发。\n\n五、关于未成年人\n本应用不专门收集未成年人的信息，也没有禁止未成年人使用。如果是未成年人在用，建议让家长陪着一起看这份说明，往第三方接口里填东西的时候留个心眼，别把身份证、家庭住址这类敏感信息写进去。\n\n六、这份政策会变吗\n会。功能加了、改了，或者法规有要求，我们就会更新这一页，最新版始终在这里。改动比较大的时候，会在应用里提示一声。更新后你接着用，就当你看过并认可了新的版本。\n\n七、怎么联系我们\n有疑问、建议，或者想反馈问题，按下面找我们：\n联系邮箱：2416444244@qq.com</string>
     <string name="about_open_fail">无法打开链接，请检查浏览器</string>
     <string name="settings_terminal_val">命令行</string>
     <string name="settings_update">检查更新</string>
@@ -201,7 +201,7 @@
     <string name="welcome_morning">早上好！我是%s</string>
     <string name="welcome_evening">晚上好！我是%s</string>
     <string name="welcome_late">这么晚了还不睡吗？我是%s</string>
-    <string name="desc_shuochen">deepseek_feiwu_V5</string>
+    <string name="desc_shuochen">deepseek_废物</string>
     <string name="tm_reinstall_clean">正在重置终端组件…</string>
     <string name="tool_generate_image">生成图片</string>
     <string name="tool_local_image">本地生图</string>
@@ -473,7 +473,7 @@
     <string name="settings_phone_control">手机自动化</string>
     <string name="settings_phone_control_on">已开启 · 可读屏、点击、输入、滑动</string>
     <string name="settings_phone_control_off">未开启 · 点击去系统设置授权</string>
-    <string name="settings_phone_control_toast">请在“已下载的服务”中开启 deepseek_feiwu_V5 眼睛</string>
+    <string name="settings_phone_control_toast">请在“已下载的服务”中开启 deepseek_废物 眼睛</string>
     <string name="settings_phone_control_fail">无法打开无障碍设置，请手动到系统设置开启</string>
     <string name="settings_more_features">更多功能</string>
     <string name="settings_more_features_val">设置与扩展</string>
@@ -683,7 +683,7 @@
     <string name="log_close">关闭</string>
     <string name="log_copy">复制日志</string>
     <string name="log_copied">日志已复制，可直接粘贴发送给开发者</string>
-    <string name="log_mail_subject">deepseek_feiwu_v1 问题反馈</string>
+    <string name="log_mail_subject">deepseek_废物 问题反馈</string>
     <string name="log_mail_body">日志已复制到剪贴板，请在此粘贴后发送。</string>
     <string name="log_no_mail">未找到邮件应用，日志已复制到剪贴板</string>
     <string name="import_zip_chooser">选择 DeepSeek 导出的 ZIP</string>
@@ -715,13 +715,13 @@
     <string name="skill_no_manual">暂无单独手册，安装后可在插件详情查看提示词。</string>
     <string name="skill_license">许可协议：</string>
     <string name="skill_access_title">开启“眼睛”</string>
-    <string name="skill_access_body">“眼睛”需要无障碍权限才能读取屏幕文字，并在你明确要求时点击、输入、滑动。\n\n点击「去开启」，在 系统设置 → 无障碍 → 已下载的服务 中打开 deepseek_feiwu_V5 眼睛。付款、验证码等敏感操作默认拦截；屏幕内容只在本机处理。</string>
+    <string name="skill_access_body">“眼睛”需要无障碍权限才能读取屏幕文字，并在你明确要求时点击、输入、滑动。\n\n点击「去开启」，在 系统设置 → 无障碍 → 已下载的服务 中打开 deepseek_废物 眼睛。付款、验证码等敏感操作默认拦截；屏幕内容只在本机处理。</string>
     <string name="skill_later">稍后</string>
     <string name="skill_go_enable">去开启</string>
     <string name="plaza_delete_title">删除自定义插件</string>
     <string name="plaza_delete_msg">确定删除「%1$s」？已启用的也会一并关闭。</string>
     <string name="plaza_deleted">已删除：%1$s</string>
-    <string name="plaza_access_body">“眼睛”需要无障碍权限才能看到屏幕文字，并在你明确要求时点击、输入、滑动。\n\n点击「去开启」，在 系统设置 → 无障碍 → 已下载的服务 中打开 deepseek_feiwu_V5 眼睛。付款、验证码等敏感操作默认拦截；屏幕内容只在本机处理。</string>
+    <string name="plaza_access_body">“眼睛”需要无障碍权限才能看到屏幕文字，并在你明确要求时点击、输入、滑动。\n\n点击「去开启」，在 系统设置 → 无障碍 → 已下载的服务 中打开 deepseek_废物 眼睛。付款、验证码等敏感操作默认拦截；屏幕内容只在本机处理。</string>
     <string name="plaza_access_fail">无法打开无障碍设置，请手动到系统设置开启</string>
     <string name="loc_perm_title">开启定位权限</string>
     <string name="loc_perm_body">查附近美食、规划路线、看天气都需要定位。授权后只在本机使用经纬度，不会后台上传；你可以随时在系统设置里关闭。</string>

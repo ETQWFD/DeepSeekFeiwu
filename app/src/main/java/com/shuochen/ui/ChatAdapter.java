@@ -5,6 +5,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -1167,9 +1168,13 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
                     container.addView(buildToolGroup(c, toolRun));
                     toolRun.clear();
                 }
-                View segView = buildSegView(c, s, "running".equals(it.status));
-                container.addView(segView);
-                if (segView instanceof TextView) it.lastTextTv = (TextView) segView;
+                List<View> segViews = buildRichTextViews(c, s, "running".equals(it.status));
+                for (View segView : segViews) {
+                    container.addView(segView);
+                    if (segView instanceof TextView && it.lastTextTv == null) {
+                        it.lastTextTv = (TextView) segView;
+                    }
+                }
             }
             // 空白文本：忽略，不渲染也不打断工具分组
         }
@@ -1364,19 +1369,40 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
 
             // 图片缩略图
             if (it.image != null && !it.image.isEmpty()) {
+                final int maxThumb = Math.min(Layouts.bubbleMax(ctx, 0.55f), dp(220));
                 android.graphics.Bitmap bmp = thumbFor(ctx, it);
-                if (bmp != null) {
+                if (bmp == null && (it.image.startsWith("http://") || it.image.startsWith("https://"))) {
+                    // 导入的 DeepSeek 对话图片是远程 URL：先占位，再后台下载缩略图，绝不阻塞列表。
+                    ImageView iv = new ImageView(ctx);
+                    iv.setBackgroundColor(0xFFF0F1F3);
+                    iv.setMinimumWidth(dp(120));
+                    iv.setMinimumHeight(dp(90));
+                    iv.setAdjustViewBounds(true);
+                    iv.setMaxWidth(maxThumb);
+                    iv.setMaxHeight(dp(240));
+                    iv.setPadding(dp(2), dp(2), dp(2), dp(4));
+                    iv.setTag(it.image);
+                    final String url = it.image;
+                    com.shuochen.util.RemoteImageLoader.load(url, maxThumb * 2, b -> {
+                        if (b != null && url.equals(iv.getTag())) {
+                            iv.setImageBitmap(Rounded.crop(b, dp(14)));
+                            it.thumbRounded = Rounded.crop(b, dp(14));
+                        }
+                    });
+                    iv.setOnClickListener(v -> {
+                        if (imageOpenListener != null) imageOpenListener.open(url, T.get(ctx, "chat_image_only"));
+                    });
+                    userCol.addView(iv);
+                } else if (bmp != null) {
                     ImageView iv = new ImageView(ctx);
                     iv.setImageBitmap(bmp);   // 已是按显示尺寸降采样并裁好圆角的缓存
                     iv.setAdjustViewBounds(true);
-                    iv.setMaxWidth(Math.min(Layouts.bubbleMax(ctx, 0.55f), dp(220)));   // 网页版 .bubble-img 上限 220
+                    iv.setMaxWidth(maxThumb);   // 网页版 .bubble-img 上限 220
                     iv.setMaxHeight(dp(240));
                     iv.setPadding(dp(2), dp(2), dp(2), dp(4));
                     iv.setClickable(true);
                     iv.setOnClickListener(v -> {
-                        if (imageOpenListener != null) {
-                            imageOpenListener.open(it.image, T.get(ctx, "chat_image_only"));
-                        }
+                        if (imageOpenListener != null) imageOpenListener.open(it.image, T.get(ctx, "chat_image_only"));
                     });
                     userCol.addView(iv);
                 }
@@ -1790,21 +1816,115 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
             return buildToolGroup(c, java.util.Collections.singletonList(seg));
         }
         // 文本
+        return plainTextView(c, seg.text == null ? "" : seg.text, streaming);
+    }
+
+    private TextView plainTextView(android.content.Context c, String text, boolean streaming) {
         TextView tv = new TextView(c);
         // 显式 SPANNABLE：否则默认 NORMAL 会把 md() 的 SpannableStringBuilder 变成不可变
         // SpannedString，流光 Span 无法挂接。流式文本段必须保持可变 Spannable。
-        applyMdText(tv, c, seg.text == null ? "" : seg.text, streaming);
+        applyMdText(tv, c, text == null ? "" : text, streaming);
         tv.setTextColor(ContextCompat.getColor(c, R.color.text_primary));
         tv.setTextSize(15);
         tv.setLineSpacing(0, 1.06f);
         tv.setPadding(dp(2), dp(4), dp(2), dp(4));
-        tv.setMaxWidth(Layouts.bubbleMax(c, 0.7f));   // 同上
-        final String segText = seg.text;
+        tv.setMaxWidth(Layouts.bubbleMax(c, 0.7f));
+        final String segText = text;
         tv.setOnLongClickListener(v -> {
             showMessageMenu(c, v, segText, true);
             return true;
         });
         return tv;
+    }
+
+    /**
+     * 把一段文本拆成“普通 Markdown 文本 + 代码卡片”。
+     * 代码卡片带语言标题、圆角边框、横向滚动和“复制”按钮；流式生成中先按普通文本显示，
+     * 生成完成后自动重绑成卡片，避免未闭合的 ``` 把半截内容渲染成代码。
+     */
+    private List<View> buildRichTextViews(android.content.Context c, Models.Seg seg, boolean streaming) {
+        List<View> out = new ArrayList<>();
+        String text = seg.text == null ? "" : seg.text;
+        if (streaming || text.indexOf("```") < 0) {
+            out.add(plainTextView(c, text, streaming));
+            return out;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("```([A-Za-z0-9_+.#-]*)\\s*\\n([\\s\\S]*?)```").matcher(text);
+        int last = 0;
+        while (m.find()) {
+            if (m.start() > last) {
+                String before = text.substring(last, m.start());
+                if (!before.trim().isEmpty()) out.add(plainTextView(c, before, false));
+            }
+            String lang = m.group(1) == null ? "" : m.group(1).trim();
+            String code = m.group(2) == null ? "" : m.group(2);
+            out.add(buildCodeCard(c, lang.isEmpty() ? "代码" : lang, code));
+            last = m.end();
+        }
+        if (last < text.length()) {
+            String after = text.substring(last);
+            if (!after.trim().isEmpty()) out.add(plainTextView(c, after, false));
+        }
+        if (out.isEmpty()) out.add(plainTextView(c, text, false));
+        return out;
+    }
+
+    private View buildCodeCard(android.content.Context c, String lang, final String code) {
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(isDarkMode(c) ? 0xFF1C1C1E : 0xFFF7F8FA);
+        bg.setStroke(dp(1), isDarkMode(c) ? 0xFF333336 : 0xFFE3E5E9);
+        bg.setCornerRadius(dp(12));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                Layouts.bubbleMax(c, 0.74f), ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(4);
+        clp.bottomMargin = dp(6);
+        card.setLayoutParams(clp);
+
+        LinearLayout head = new LinearLayout(c);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(12), dp(8), dp(8), dp(6));
+        TextView lv = new TextView(c);
+        lv.setText(lang);
+        lv.setTextSize(11);
+        lv.setTextColor(ContextCompat.getColor(c, R.color.text_secondary));
+        lv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        head.addView(lv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView copy = new TextView(c);
+        copy.setText("复制");
+        copy.setTextSize(12);
+        copy.setTextColor(0xFF2E7CF6);
+        copy.setTypeface(null, android.graphics.Typeface.BOLD);
+        copy.setPadding(dp(10), dp(4), dp(10), dp(4));
+        copy.setOnClickListener(v -> {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        c.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("code", code));
+                ToastUtil.show(c, "代码已复制");
+            } catch (Throwable ignored) { }
+        });
+        head.addView(copy);
+        card.addView(head);
+
+        TextView tv = new TextView(c);
+        tv.setText(code);
+        tv.setTextSize(12.5f);
+        tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tv.setTextColor(ContextCompat.getColor(c, R.color.text_primary));
+        tv.setLineSpacing(0, 1.12f);
+        tv.setTextIsSelectable(true);
+        tv.setPadding(dp(12), dp(2), dp(12), dp(12));
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(tv);
+        card.addView(hs);
+        return card;
     }
 
     /**

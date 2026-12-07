@@ -27,7 +27,7 @@ public final class PptxWriter {
     public static File write(File out, JsonObject deck) throws Exception {
         String title = str(deck, "title", "未命名演示");
         String subtitle = str(deck, "subtitle", "");
-        String author = str(deck, "author", "DeepSeek飞物");
+        String author = str(deck, "author", "deepseek_废物");
         JsonArray slides = deck.has("slides") && deck.get("slides").isJsonArray()
                 ? deck.getAsJsonArray("slides") : new JsonArray();
         if (slides.size() == 0) {
@@ -133,7 +133,7 @@ public final class PptxWriter {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                 + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" "
                 + "xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">"
-                + "<Application>DeepSeek飞物</Application><PresentationFormat>宽屏</PresentationFormat>"
+                + "<Application>deepseek_废物</Application><PresentationFormat>宽屏</PresentationFormat>"
                 + "</Properties>";
     }
 
@@ -244,7 +244,7 @@ public final class PptxWriter {
                 + textBox(2, "Title", 762000, 2286000, 10668000, 1600200, title, 4400, true, "FFFFFF")
                 + textBox(3, "Accent", 762000, 3900000, 1200000, 60000, "", 1000, false, "66A3FF")
                 + textBox(4, "Subtitle", 762000, 4100000, 9906000, 1000000, subtitle == null ? "" : subtitle, 2000, false, "DCE8FF")
-                + textBox(5, "Brand", 762000, 5900000, 6000000, 400000, "DeepSeek飞物 · AI 生成", 1200, false, "A9C6FF")
+                + textBox(5, "Brand", 762000, 5900000, 6000000, 400000, "deepseek_废物 · AI 生成", 1200, false, "A9C6FF")
                 + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
     }
 

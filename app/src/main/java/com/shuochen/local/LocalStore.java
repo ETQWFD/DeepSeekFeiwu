@@ -149,10 +149,11 @@ public final class LocalStore {
         // 新会话还没有用户消息时回退到自身 created_at。
         // 动态排序而非固定置顶：别的对话一旦发了新消息，就会顶到它前面。
         // 时间相同再按 id DESC 兜底，避免同毫秒内顺序抖动。
-        String sql = "SELECT c.id, c.title, c.folder_id, c.pinned FROM conversations c "
+        String sql = "SELECT c.id, c.title, c.folder_id, c.pinned, "
+                + "COALESCE(m.last_t, c.created_at) AS last_at FROM conversations c "
                 + "LEFT JOIN (SELECT conv_id, MAX(created_at) AS last_t FROM messages "
                 + "WHERE role='user' GROUP BY conv_id) m ON c.id = m.conv_id "
-                + "ORDER BY c.pinned DESC, COALESCE(m.last_t, c.created_at) DESC, c.id DESC";
+                + "ORDER BY c.pinned DESC, last_at DESC, c.id DESC";
         Cursor cur = db.rawQuery(sql, null);
         try {
             while (cur.moveToNext()) {
@@ -161,6 +162,7 @@ public final class LocalStore {
                 c.title = cur.getString(1);
                 c.folderId = cur.getLong(2);
                 c.pinned = cur.getInt(3) != 0;
+                c.lastAt = cur.getLong(4);
                 out.add(c);
             }
         } finally {

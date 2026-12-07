@@ -224,7 +224,7 @@ public class AboutActivity extends AppCompatActivity {
 
     /** 软件内展示双 MIT 许可：本项目 + 上游 StRCode。 */
     private void showLicenses() {
-        String text = "DeepSeek 飞物\n"
+        String text = "deepseek_废物\n"
                 + "MIT License · Copyright (c) 2026 deepseek废物团队 / ETC\n\n"
                 + "上游参考项目 StRCode\n"
                 + "MIT License · Copyright (c) 2026 StRYINL\n"

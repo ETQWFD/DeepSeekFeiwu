@@ -41,6 +41,10 @@ public class VoiceActivity extends AppCompatActivity {
     private VoiceSwitchView enabledSwitchView;
     private android.widget.SeekBar rateSeek;
     private TextView rateVal;
+    private android.widget.SeekBar pitchSeek;
+    private TextView pitchVal;
+    private android.widget.SeekBar hoarseSeek;
+    private TextView hoarseVal;
     private LinearLayout rateCard;
     private LinearLayout modeCard;
     private LinearLayout modelCard;
@@ -166,6 +170,68 @@ public class VoiceActivity extends AppCompatActivity {
         });
         root.addView(rateCard, cardLp());
 
+        // ---------- 音调 ----------
+        LinearLayout pitchCard = card();
+        LinearLayout pitchHead = new LinearLayout(ctx);
+        pitchHead.setOrientation(LinearLayout.HORIZONTAL);
+        pitchHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView pitchLbl = new TextView(ctx);
+        pitchLbl.setText("音调");
+        pitchLbl.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary));
+        pitchLbl.setTextSize(15);
+        pitchHead.addView(pitchLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pitchVal = new TextView(ctx);
+        pitchVal.setTextColor(ContextCompat.getColor(ctx, R.color.primary));
+        pitchVal.setTextSize(14);
+        pitchVal.setTypeface(null, Typeface.BOLD);
+        pitchHead.addView(pitchVal);
+        pitchCard.addView(pitchHead);
+        pitchSeek = new android.widget.SeekBar(ctx);
+        pitchSeek.setMax(80);   // 0.6~1.4
+        pitchSeek.setProgress(Math.round((Config.getVoicePitch(ctx) - 0.6f) * 100f));
+        pitchCard.addView(pitchSeek, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pitchVal.setText(String.format(java.util.Locale.US, "%.2fx", 0.6f + pitchSeek.getProgress() / 100f));
+        pitchSeek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
+                pitchVal.setText(String.format(java.util.Locale.US, "%.2fx", 0.6f + p / 100f));
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        root.addView(pitchCard, cardLp());
+
+        // ---------- 沙哑程度 ----------
+        LinearLayout hoarseCard = card();
+        LinearLayout hoarseHead = new LinearLayout(ctx);
+        hoarseHead.setOrientation(LinearLayout.HORIZONTAL);
+        hoarseHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView hoarseLbl = new TextView(ctx);
+        hoarseLbl.setText("沙哑程度");
+        hoarseLbl.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary));
+        hoarseLbl.setTextSize(15);
+        hoarseHead.addView(hoarseLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hoarseVal = new TextView(ctx);
+        hoarseVal.setTextColor(ContextCompat.getColor(ctx, R.color.primary));
+        hoarseVal.setTextSize(14);
+        hoarseVal.setTypeface(null, Typeface.BOLD);
+        hoarseHead.addView(hoarseVal);
+        hoarseCard.addView(hoarseHead);
+        hoarseSeek = new android.widget.SeekBar(ctx);
+        hoarseSeek.setMax(100);
+        hoarseSeek.setProgress(Config.getVoiceHoarse(ctx));
+        hoarseCard.addView(hoarseSeek, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hoarseVal.setText(hoarseSeek.getProgress() + "%");
+        hoarseSeek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
+                hoarseVal.setText(p + "%");
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        root.addView(hoarseCard, cardLp());
+
         // ---------- 播报方式 ----------
         modeCard = card();
         TextView modeTitle = new TextView(ctx);
@@ -241,7 +307,7 @@ public class VoiceActivity extends AppCompatActivity {
 
         test.setOnClickListener(v -> {
             persistVoice();
-            com.shuochen.util.Speaker.speak(ctx, "你好，我是 DeepSeek飞物。语音播报已开启，这是当前语速的试听效果。");
+            com.shuochen.util.Speaker.speak(ctx, "你好，我是 deepseek_废物。语音播报已开启，这是当前语速、音调和沙哑度的试听效果。");
         });
 
         save.setOnClickListener(v -> {
@@ -265,6 +331,8 @@ public class VoiceActivity extends AppCompatActivity {
     private void persistVoice() {
         Config.setVoiceEnabled(ctx, enabled);
         Config.setVoiceRate(ctx, (50 + rateSeek.getProgress()) / 100f);
+        Config.setVoicePitch(ctx, 0.6f + pitchSeek.getProgress() / 100f);
+        Config.setVoiceHoarse(ctx, hoarseSeek.getProgress());
         Config.setVoiceMode(ctx, modeModel ? "model" : "system");
         Config.setVoiceTtsBase(ctx, textOf(ttsBase));
         Config.setVoiceModel(ctx, textOf(ttsModel));

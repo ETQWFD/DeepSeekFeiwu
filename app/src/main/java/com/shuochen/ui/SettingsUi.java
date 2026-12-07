@@ -209,6 +209,10 @@ public class SettingsUi {
                 T.get(host, "settings_import_val"), this::pickImportZip);
         clickableCard(root, "ic_image_btn", T.get(host, "settings_image_api"),
                 imageValue(), this::showImageDialog);
+        clickableCard(root, "ic_image_btn", "视频生成",
+                "内置免费通道 + 本地编码", () -> nav(VideoActivity.class));
+        clickableCard(root, "ic_pts", "模型市场",
+                "≤1GB 精简 GGUF · 魔搭/HF", () -> nav(ModelMarketActivity.class));
         clickableCard(root, "ic_location", T.get(host, "settings_amap_key"),
                 amapValue(), this::showAmapKeyDialog);
         clickableCard(root, "ic_location", T.get(host, "settings_default_city"),
@@ -240,12 +244,12 @@ public class SettingsUi {
 
     private void buildAccountCards(LinearLayout root) {
         if (!CloudSync.isLoggedIn(host)) {
-            clickableCard(root, "ic_cloud", "登录 / 注册云同步", "登录后换手机自动恢复聊天和头像",
+            clickableCard(root, "ic_personal", "登录 / 注册", "登录后换手机自动恢复聊天和头像",
                     () -> nav(LoginActivity.class));
             return;
         }
-        clickableCard(root, "ic_cloud", "账户与云同步", CloudSync.email(host) + " · 已登录", () -> { });
-        clickableCard(root, "ic_cloud", "退出登录", "只退出本机，云端数据保留", this::doLogout);
+        clickableCard(root, "ic_personal", "账户", CloudSync.email(host) + " · 已登录", () -> { });
+        clickableCard(root, "ic_logout", "退出登录", "只退出本机，云端数据保留", this::confirmLogout);
         String pending = CloudSync.deleteStatusText(host);
         if (pending.isEmpty()) {
             clickableCard(root, "ic_delete", "注销账号", "7 天冷静期，期间可取消", this::confirmDeleteAccount);
@@ -257,6 +261,97 @@ public class SettingsUi {
     private void refreshAccountUi() {
         if (dialogMode) onClose.run();
         else host.recreate();
+    }
+
+
+    /** 退出登录确认：iOS 风弹窗 + 5 秒倒计时，倒计时结束前“确认退出”不可点。 */
+    private void confirmLogout() {
+        final android.app.Dialog d = new android.app.Dialog(host);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(20), dp(22), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(22));
+        box.setBackground(bg);
+
+        TextView title = new TextView(host);
+        title.setText("退出登录");
+        title.setTextSize(17);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFF17171A);
+        box.addView(title);
+
+        TextView msg = new TextView(host);
+        msg.setText("只退出这台设备，云端聊天、图片、头像都会保留。重新登录后仍可继续。");
+        msg.setTextSize(14);
+        msg.setTextColor(0xFF6B7280);
+        msg.setLineSpacing(dp(3), 1f);
+        msg.setPadding(0, dp(10), 0, dp(14));
+        box.addView(msg);
+
+        TextView ok = new TextView(host);
+        ok.setText("确认退出（5s）");
+        ok.setTextSize(15);
+        ok.setTypeface(Typeface.DEFAULT_BOLD);
+        ok.setTextColor(0xFF9CA3AF);
+        ok.setGravity(Gravity.CENTER);
+        ok.setPadding(0, dp(14), 0, dp(14));
+        GradientDrawable okBg = new GradientDrawable();
+        okBg.setColor(0xFFF1F2F4);
+        okBg.setCornerRadius(dp(14));
+        ok.setBackground(okBg);
+        ok.setEnabled(false);
+        box.addView(ok, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView cancel = new TextView(host);
+        cancel.setText("取消");
+        cancel.setTextSize(15);
+        cancel.setTextColor(0xFF17171A);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, dp(13), 0, dp(8));
+        box.addView(cancel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final int[] left = {5};
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (!d.isShowing()) return;
+                if (left[0] > 0) {
+                    ok.setText("确认退出（" + left[0] + "s）");
+                    left[0]--;
+                    h.postDelayed(this, 1000);
+                } else {
+                    ok.setText("确认退出");
+                    ok.setTextColor(Color.WHITE);
+                    GradientDrawable on = new GradientDrawable();
+                    on.setColor(0xFFE5484D);
+                    on.setCornerRadius(dp(14));
+                    ok.setBackground(on);
+                    ok.setEnabled(true);
+                }
+            }
+        };
+        ok.setOnClickListener(v -> { d.dismiss(); doLogout(); });
+        cancel.setOnClickListener(v -> d.dismiss());
+
+        d.setContentView(box);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setDimAmount(0.35f);
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            int width = Math.min(host.getResources().getDimensionPixelSize(R.dimen.dialog_max_width),
+                    Math.round(host.getResources().getDisplayMetrics().widthPixels * 0.86f));
+            w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.CENTER);
+        }
+        Motion.enterDialog(d, host);
+        d.show();
+        h.postDelayed(tick, 600);
     }
 
     private void doLogout() {
@@ -1577,7 +1672,11 @@ public class SettingsUi {
                 ToastUtil.show(host, "导入失败：没有返回结果");
                 return;
             }
-            if (r.conversations > 0 && onConversationsChanged != null) onConversationsChanged.run();
+            if (r.conversations > 0) {
+                // 导入的图片/历史立刻打包进 chats.enc 上云，换设备才能看到图。
+                com.shuochen.util.CloudSync.requestSync(host.getApplicationContext());
+                if (onConversationsChanged != null) onConversationsChanged.run();
+            }
             String msg = r.toString();
             ToastUtil.showText(host, "", msg);
             com.shuochen.util.AppDialog.confirm(host, T.get(host, "import_done_title"),
@@ -1611,7 +1710,7 @@ public class SettingsUi {
 
         box.addView(formLabel("进度卡显示名（你自己的模型名）"));
         EditText displayName = styledInput();
-        displayName.setHint("DeepSeek飞物 画图");
+        displayName.setHint("deepseek_废物 画图");
         displayName.setText(com.shuochen.util.Config.getImageDisplayNameRaw(host));
         box.addView(displayName);
 

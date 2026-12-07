@@ -36,6 +36,7 @@ public class Models {
         public String title;
         public long folderId;
         public boolean pinned;
+        public long lastAt;
     }
 
     public static class Folder {

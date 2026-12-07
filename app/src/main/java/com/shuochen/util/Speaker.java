@@ -253,9 +253,8 @@ public final class Speaker {
                 if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
                     tts.setLanguage(Locale.getDefault());
                 }
-                // 豆包式节奏：语速略快于默认、音调自然
-                try { tts.setSpeechRate(voiceRate(c)); } catch (Throwable ignored) {}
-                try { tts.setPitch(1.0f); } catch (Throwable ignored) {}
+                // 豆包式节奏：语速略快于默认；音调/沙哑度可调。
+                applyTtsTone(c);
                 // 按序补发初始化期间缓存的句子；代次不符的直接丢弃，防串台
                 List<QueuedText> flush;
                 synchronized (pendingSystem) {
@@ -275,11 +274,26 @@ public final class Speaker {
     private static void enqueueSystem(long gen, String sentence) {
         QueuedText q = new QueuedText(gen, sentence, ++sentSeq);
         if (ttsReady && tts != null) {
+            applyTtsTone(appCtx);
             tts.speak(sentence, TextToSpeech.QUEUE_ADD, null, "sr_" + gen + "_" + q.seq);
         } else {
             synchronized (pendingSystem) { pendingSystem.add(q); }
             ensureTts(appCtx, gen);
         }
+    }
+
+    private static void applyTtsTone(Context c) {
+        if (tts == null) return;
+        try {
+            float rate = Math.max(0.5f, Math.min(2.0f, voiceRate(c)));
+            float pitch = Config.getVoicePitch(c);
+            int hoarse = Config.getVoiceHoarse(c);
+            // 沙哑：音调略降、语速略慢；数值越大越明显，但保持可懂度。
+            rate = Math.max(0.5f, rate * (1f - hoarse / 260f));
+            pitch = Math.max(0.55f, pitch * (1f - hoarse / 420f));
+            tts.setSpeechRate(rate);
+            tts.setPitch(pitch);
+        } catch (Throwable ignored) { }
     }
 
     private static void stopTts() {

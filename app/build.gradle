@@ -14,9 +14,9 @@ android {
         applicationId "com.shuochen"
         minSdk 24
         targetSdk 34
-        versionCode 27
-        versionName "deepseek_feiwu_V5.21"
-        // 内置 AI 只从本机 local.properties 注入，不写入公开源码/仓库。
+        versionCode 28
+        versionName "deepseek_废物_V5.22"
+        // 内置 AI / 云仓库令牌只从本机 local.properties 注入，不写入公开源码/仓库。
         // local.properties 已在 .gitignore 中排除。
         def lp = new Properties()
         def lpFile = rootProject.file("local.properties")
@@ -24,7 +24,17 @@ android {
         buildConfigField "String", "BUILTIN_AI_BASE", "\"${(lp.getProperty('BUILTIN_AI_BASE') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
         buildConfigField "String", "BUILTIN_AI_KEY", "\"${(lp.getProperty('BUILTIN_AI_KEY') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
         buildConfigField "String", "BUILTIN_AI_MODEL", "\"${(lp.getProperty('BUILTIN_AI_MODEL') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
-        buildConfigField "String", "CLOUD_GITHUB_TOKEN", "\"${(lp.getProperty('CLOUD_GITHUB_TOKEN') ?: '').replace('\\','\\\\').replace('"','\\"')}\""
+        // 云令牌不再以明文出现在 BuildConfig：构建期做 XOR + Base64，运行时由 TokenVault 还原。
+        // 开源仓库没有 local.properties，因此公开源码/构建产物里都不会出现明文令牌。
+        def cloudToken = (lp.getProperty('CLOUD_GITHUB_TOKEN') ?: '')
+        def tokenKey = 'deepseek-feiwu-v22-token'
+        def rawToken = cloudToken.getBytes('UTF-8')
+        def keyBytes = tokenKey.getBytes('UTF-8')
+        byte[] tokenEnc = new byte[rawToken.length]
+        for (int i = 0; i < rawToken.length; i++) {
+            tokenEnc[i] = (byte) (rawToken[i] ^ keyBytes[i % keyBytes.length])
+        }
+        buildConfigField "String", "CLOUD_TOKEN_ENC", "\"${java.util.Base64.getEncoder().encodeToString(tokenEnc)}\""
         buildConfigField "String", "CLOUD_REPO_OWNER", "\"${(lp.getProperty('CLOUD_REPO_OWNER') ?: 'ETQWFD')}\""
         buildConfigField "String", "CLOUD_REPO_NAME", "\"${(lp.getProperty('CLOUD_REPO_NAME') ?: 'DeepSeekFeiwu-Cloud')}\""
         multiDexEnabled true
@@ -107,6 +117,9 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.10.1'
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // 压缩包支持：7z 读取 + rar 读取（只提取文本，不执行任何内容）
+    implementation 'org.apache.commons:commons-compress:1.26.2'
+    implementation 'com.github.junrar:junrar:7.5.5'
     implementation 'androidx.multidex:multidex:2.0.1'
     // annotation 由 core/appcompat 传递，显式声明避免部分 API 缺失
     implementation 'androidx.annotation:annotation:1.7.1'

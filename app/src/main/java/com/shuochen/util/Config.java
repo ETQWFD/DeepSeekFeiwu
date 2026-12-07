@@ -360,7 +360,7 @@ public final class Config {
         sp(c).edit().putString("image_model", v == null ? "" : v.trim()).apply();
     }
 
-    /** 进度卡上显示的模型名：用户可改成自己的品牌名，默认“DeepSeek飞物 画图” */
+    /** 进度卡上显示的模型名：用户可改成自己的品牌名，默认“deepseek_废物 画图” */
     public static String getImageDisplayNameRaw(Context c) {
         return sp(c).getString("image_display_name", "").trim();
     }
@@ -373,7 +373,7 @@ public final class Config {
         String v = getImageDisplayNameRaw(c);
         if (!v.isEmpty()) return v;
         // 进度卡默认只显示本 App 自己的品牌名；用户可在设置里改成任意名字
-        return "DeepSeek飞物 画图";
+        return "deepseek_废物 画图";
     }
 
     /** 用户明确配置了接口后又关掉生图开关，才算禁用；未配置时默认可用免密钥真实生图 */
@@ -658,6 +658,28 @@ public final class Config {
         if (rate < 0.5f) rate = 0.5f;
         if (rate > 2.0f) rate = 2.0f;
         sp(c).edit().putFloat("voice_rate", rate).apply();
+    }
+
+    /** 基础音调（0.6~1.4，默认 1.0） */
+    public static float getVoicePitch(Context c) {
+        try {
+            float v = sp(c).getFloat("voice_pitch", 1.0f);
+            return Math.max(0.6f, Math.min(1.4f, v));
+        } catch (Throwable ignored) { return 1.0f; }
+    }
+
+    public static void setVoicePitch(Context c, float v) {
+        sp(c).edit().putFloat("voice_pitch", Math.max(0.6f, Math.min(1.4f, v))).apply();
+    }
+
+    /** 沙哑程度 0~100：系统 TTS 通过降低音调 + 轻微放慢模拟，模型 TTS 同步附带参数。 */
+    public static int getVoiceHoarse(Context c) {
+        try { return Math.max(0, Math.min(100, sp(c).getInt("voice_hoarse", 0))); }
+        catch (Throwable ignored) { return 0; }
+    }
+
+    public static void setVoiceHoarse(Context c, int v) {
+        sp(c).edit().putInt("voice_hoarse", Math.max(0, Math.min(100, v))).apply();
     }
 
     // ==================== 通知设置 ====================

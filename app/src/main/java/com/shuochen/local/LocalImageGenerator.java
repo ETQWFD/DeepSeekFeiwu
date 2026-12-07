@@ -455,7 +455,7 @@ final class LocalImageGenerator {
     public static Result renderSimple(Context c, Options o, String prompt) throws Exception {
         if (o == null) o = new Options();
         int[] size = resolveSize(o);
-        String safe = prompt == null ? "DeepSeek 飞物" : prompt.trim();
+        String safe = prompt == null ? "deepseek_废物" : prompt.trim();
         String title = safe.length() > 26 ? safe.substring(0, 26) : safe;
         String sub = safe.length() > 26 ? safe.substring(26, Math.min(safe.length(), 70)) : "本地 SVG 生成";
         title = xml(title); sub = xml(sub);
@@ -471,7 +471,7 @@ final class LocalImageGenerator {
                 + "<path d=\"M0 " + (h * 3 / 4) + " C " + (w / 3) + " " + (h / 2) + ", " + (w * 2 / 3) + " " + (h * 4 / 5) + ", " + w + " " + (h * 2 / 3) + " L " + w + " " + h + " L 0 " + h + " Z\" fill=\"url(#glow)\"/>"
                 + "<text x=\"" + (w / 2) + "\" y=\"" + (h * 0.48) + "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" + (w / 16) + "\" font-weight=\"bold\" fill=\"#FFFFFF\">" + title + "</text>"
                 + "<text x=\"" + (w / 2) + "\" y=\"" + (h * 0.58) + "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" + (w / 34) + "\" fill=\"#D8F7FF\">" + sub + "</text>"
-                + "<text x=\"" + (w / 2) + "\" y=\"" + (h * 0.92) + "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" + (w / 48) + "\" fill=\"#BFEFFF\" fill-opacity=\"0.8\">DeepSeek 飞物 · 本地 SVG</text>"
+                + "<text x=\"" + (w / 2) + "\" y=\"" + (h * 0.92) + "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" + (w / 48) + "\" fill=\"#BFEFFF\" fill-opacity=\"0.8\">deepseek_废物 · 本地 SVG</text>"
                 + "</svg>";
         return renderDraft(c, o, svg);
     }

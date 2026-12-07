@@ -517,15 +517,22 @@ public class TerminalActivity extends AppCompatActivity {
     /** 把流式 chunk 按行拆开，最后不足一行的部分留在 pendingLine，等下一块/结束时再刷。 */
     private void appendChunk(String chunk) {
         if (chunk != null && !chunk.isEmpty()) {
-            pendingLine.append(chunk);
-            cmdCharCount += chunk.length();
-        }
-        int nl;
-        while ((nl = pendingLine.indexOf("\n")) >= 0) {
-            String line = pendingLine.substring(0, nl);
-            pendingLine.delete(0, nl + 1);
-            appendLog(line);
-            cmdLineCount++;
+            // 终端输出里的 \r 是“回到行首覆盖”，不是换行。旧实现把它当换行，
+            // apt/pip 的进度条会刷出上百行，看起来像乱码。这里按字符处理：
+            // \n 落一行，\r 清空当前未完成行，其余控制字符丢弃。
+            for (int i = 0; i < chunk.length(); i++) {
+                char ch = chunk.charAt(i);
+                if (ch == '\r') {
+                    pendingLine.setLength(0);          // 覆盖当前行
+                } else if (ch == '\n') {
+                    appendLog(pendingLine.toString());
+                    cmdLineCount++;
+                    pendingLine.setLength(0);
+                } else if (ch != '\u0000' && ch != '\u0007' && ch != '\b') {
+                    pendingLine.append(ch);
+                    cmdCharCount++;
+                }
+            }
         }
         // 长时间只输出一个不带换行的进度条（pip/apt）时，也把最后一段内容实时显示出来，不吞掉
         if (pendingLine.length() > 0 && (chunk == null || chunk.isEmpty())) {
@@ -581,6 +588,11 @@ public class TerminalActivity extends AppCompatActivity {
         logBuffer.append(raw).append('\n');
         if (logBuffer.length() > 800000) logBuffer.delete(0, logBuffer.length() - 600000);
         // 单一 TextView 保存全部历史：长按可跨行选择，再点系统“复制”，解决逐行 TextView 只能选一行的问题
+        // 连续空行最多保留一行，避免每条命令之间出现大片空白。
+        if (raw.trim().isEmpty() && logBuffer.length() >= 2
+                && logBuffer.charAt(logBuffer.length() - 2) == '\n') {
+            return;
+        }
         logSpan.append(com.shuochen.util.AnsiSpannable.render(raw, COLOR_TERM_TEXT));
         logSpan.append('\n');
         if (logSpan.length() > 260000) logSpan.delete(0, logSpan.length() - 200000);

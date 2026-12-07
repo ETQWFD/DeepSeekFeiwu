@@ -1,53 +1,38 @@
-# DeepSeek 飞物 V5.21
+# deepseek_废物 V5.22
 
-V5.21 重点修复“聊天支持文件太少”，同时保留 V5.20 的强制登录、许可协议、注销冷静期、自动同步和卡顿修复。
+一个把 AI 对话、生图、视频、终端、插件与本地工具装进手机的 Android 客户端。
 
-## 文件支持扩展
+## 下载
 
-现在聊天输入栏的“文件”按钮支持：
+- 最新 APK：`deepseek_废物_V5.22.apk`（181,741,627 字节，约 174 MB）
+- 支持 Android 8.0+，arm64-v8a / armeabi-v7a
+- 官网：https://etqwfd.github.io/DeepSeekFeiwu/
+- 云仓库：https://github.com/ETQWFD/DeepSeekFeiwu-Cloud
 
-- **PDF**：直接提取 PDF 正文文字（扫描件/纯图片 PDF 会提示无法提取）。
-- **Office 新格式**：`pptx`、`docx`、`xlsx`。
-- **Office 旧格式**：`doc`、`ppt`、`xls`、`wps`、`et`、`dps`（二进制格式，尽力提取文字，可能不完整）。
-- **开放文档**：`odt`、`ods`、`odp`。
-- **电子书**：`epub`。
-- **压缩包**：`zip`、`tar`、`tar.gz`、`tgz`、`gz`。
-- **富文本**：`rtf`。
-- **图片**：从文件按钮选到 JPG/PNG/WebP/GIF/BMP/HEIC 时，会直接走图片发送流程。
-- **文本/代码**：`txt`、`md`、`csv`、`tsv`、`json`、`xml`、`html`、`eml`、`vcf`、字幕、日志、常见编程语言等。
-- **明确拒绝**：`.apk`、`.exe`、`.ipa`、`.app`、`.dmg`、`.msi` 等安装包。
-- **暂不支持**：`.rar`、`.7z`（会提示先转成 ZIP）。
+## V5.22 修复
 
-文件读取全部在后台线程进行，单个文件最大 30MB，提取文字会截断到约 2 万字符，避免卡死和无响应。
+- 登录页重做：品牌居中、邮箱 + 密码、无返回箭头和加密小字；点击后 iOS 风白色弹窗 + 蓝色 Windows 11 式圆环，老账号“登录中”、新账号“注册中”。
+- 登录总超时 55 秒，失败有明确提示，不再永远卡在“登录中”。
+- 云端大文件修复：`chats.enc` 超过 GitHub Contents API 1MB 时改走 `download_url` 下载原始字节，换机可恢复历史、图片和头像。
+- 用户消息、图片、头像、AI 输出结束后自动同步；不需要手动点“同步”。
+- 侧栏真正分组：置顶 / 今天 / 昨天 / 7 天内 / 更早；文件夹独立分组；修复点两次才进会话。
+- 聊天代码块增加语言栏、圆角框、横向滚动和“复制”按钮。
+- 底部三个按钮（相机/图片/文件）合并为一个圆形“+”，弹窗内选择拍照、上传图片、添加文件。
+- 文件支持 PDF、pptx/docx/xlsx、doc/ppt/xls/wps、ODT/ODS/ODP、EPUB、ZIP/TAR/GZ/7Z/RAR、RTF、文本/代码；继续拒绝 APK/EXE/iOS 安装包。
+- 终端 UTF-8 字符流读取，正确处理 `\r` 覆盖，修复中文乱码和进度条刷屏。
+- 语音增加音调、沙哑程度、语速；QQ 机器人关闭时立即断开 WebSocket 并停止前台服务。
+- 更新弹窗说明区可滚动，“立即更新”始终可点。
+- 新增视频生成入口：内置免费 Flux 关键画面 + 本地 H.264 编码，生成 5 秒 MP4；用户配置视频接口时优先走用户接口（预留入口）。
+- 新增模型市场：精选 ≤1GB GGUF，魔搭 / HuggingFace / 镜像三源，下载后自动导入本地 AI 运行时。
+- 品牌统一为 `deepseek_废物`；默认新用户名 `deepseek废物_第N个用户`；官网只保留一个演示视频。
 
-## 保留的账号能力
+## 构建
 
-- 首次使用许可协议；必须登录/注册才能进入主界面。
-- 新账号默认名称 `deepseek废物_第N个用户`，默认系统用户图标头像；名称可在设置里修改并同步云端。
-- AI 会用账号名称称呼用户。
-- 注销 7 天冷静期，确认按钮 6 秒倒计时；冷静期不能使用 AI，可在设置点“取消注销”恢复。
-- 退出登录只退出本机，云端保留；换机登录同一账号恢复历史，不会误注册新号。
-- 登录云请求放宽超时并自动重试，减少登录超时失败。
+```bash
+./gradlew :app:assembleDebug
+```
 
-## 构建信息
-
-- 包名：`com.shuochen`
-- versionCode：`27`
-- versionName：`deepseek_feiwu_V5.21`
-- APK：`deepseek_feiwu_V5.21.apk`
-- 大小：`180369673` 字节（约 172 MB）
-- MD5：`a5f6f60bbe3369572c265bf520608a57`
-- SHA-256：`e3f391566f3b895e4d54fdb62f8a2893609dc7c12184fa8052e9f787533f73b6`
-- 签名：Android debug keystore，`apksigner verify` 通过
-- 单元测试：111 个，0 失败
-
-## 已知限制
-
-- RAR/7Z 暂不解压。
-- 旧版 `.doc/.ppt/.xls` 是二进制格式，文字提取可能不完整，建议另存为新格式。
-- 扫描版 PDF 没有文字层时无法提取正文。
-- GitHub Contents API 对超大聊天快照仍有单文件上限。
-- 7 天注销到期删除依赖打开 App 或再次登录触发。
+`local.properties` 需要自行配置 `BUILTIN_AI_*`、`CLOUD_GITHUB_TOKEN`、`CLOUD_REPO_OWNER`、`CLOUD_REPO_NAME`。公开仓库不包含任何令牌。
 
 ## 许可
 

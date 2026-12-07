@@ -304,6 +304,8 @@ public class QqBotActivity extends AppCompatActivity {
     private void onToggle(boolean on) {
         QqBotStore.setEnabled(ctx, on);
         if (!on) {
+            // 先直接断开 WebSocket，再停服务；避免系统延迟销毁时连接还挂着。
+            QqBot.stop(ctx);
             QqBotService.stop(ctx);
         } else if (!QqBotStore.isConfigured(ctx)) {
             ToastUtil.show(ctx, "qqbot_need_params");

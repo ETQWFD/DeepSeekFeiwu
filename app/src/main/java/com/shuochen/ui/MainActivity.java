@@ -42,6 +42,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
@@ -372,7 +373,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         // 模型胶囊放到输入栏右下角（图片/发送键左侧），符合“在输入框右下角直接切换”的使用习惯
         try {
             View modelPillView = findViewById(R.id.inputModelPill);
-            View imageBtn = findViewById(R.id.btnImage);
+            View imageBtn = findViewById(R.id.btnAdd);
             if (modelPillView != null && imageBtn != null
                     && modelPillView.getParent() instanceof android.widget.LinearLayout
                     && imageBtn.getParent() == modelPillView.getParent()) {
@@ -497,15 +498,15 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         scrim.setOnClickListener(v -> closePanel());
         pendingImageHost = (FrameLayout) findViewById(R.id.pendingImageHost);
         pendingFileHost = (FrameLayout) findViewById(R.id.pendingFileHost);
-        findViewById(R.id.btnImage).setOnClickListener(v -> pickImage());
-        findViewById(R.id.btnCamera).setOnClickListener(v -> pickCamera());
-        findViewById(R.id.btnFile).setOnClickListener(v -> fileLauncher.launch(new String[]{"*/*"}));
-        loadConversations();
+        findViewById(R.id.btnAdd).setOnClickListener(v -> showAttachSheet());
+        // 先显示欢迎页，历史会话在后台查库，避免几百条对话把冷启动卡成“未响应”。
+        loadConversationsAsync();
         selectConversation(0);
         checkUpdate(true);
         offlineOverlay = findViewById(R.id.offlineOverlay);
         findViewById(R.id.btnRetry).setOnClickListener(v -> retryNetwork());
-        initNetworkMonitor();
+        // 不再用覆盖层打断聊天：登录/同步自身有超时和静默重试，断网时继续展示本地历史。
+        if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
 
 
         // 去服务端化：原“后台轮询服务端 AI 下发终端任务”的前台服务已无意义（Config.BASE 为空，
@@ -523,7 +524,6 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         // 图标不内置，统一从服务端拉取
         RemoteAssets assets = RemoteAssets.get();
         // 裁掉服务端 PNG 的透明边后再按控件+padding 绘制，保证两个按钮大小稳定
-        assets.intoTrimmed(findViewById(R.id.btnImage), "ic_image_btn");   // 46dp 圆底内 24dp 图形
         assets.intoTrimmed(findViewById(R.id.btnSend), "btn_send");        // 撑满 46dp
         initSendGlow();
         assets.into(findViewById(R.id.offlineIcon), "ic_offline");
@@ -1484,22 +1484,54 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
 
     private void loadConversations() {
         LocalStore store = LocalStore.get(this);
-        conversations.clear();
-        conversations.addAll(store.listConversations());
-        if (convSearch != null) {
-            String q = convSearch.getText() == null ? "" : convSearch.getText().toString().trim();
-            if (!q.isEmpty()) {
-                java.util.Set<Long> hit = store.searchConversationIds(q);
-                java.util.Iterator<com.shuochen.api.Models.Conversation> it = conversations.iterator();
-                while (it.hasNext()) {
-                    if (!hit.contains(it.next().id)) it.remove();
-                }
+        List<Models.Conversation> cs = store.listConversations();
+        String q = convSearch == null || convSearch.getText() == null ? ""
+                : convSearch.getText().toString().trim();
+        if (!q.isEmpty()) {
+            java.util.Set<Long> hit = store.searchConversationIds(q);
+            java.util.Iterator<Models.Conversation> it = cs.iterator();
+            while (it.hasNext()) {
+                if (!hit.contains(it.next().id)) it.remove();
             }
         }
+        List<Models.Folder> fs = store.listFolders();
+        applySidebarData(cs, fs);
+    }
+
+    /** 冷启动不阻塞主线程：先显示界面，再后台查会话/文件夹并刷新侧栏。 */
+    private void loadConversationsAsync() {
+        new Thread(() -> {
+            LocalStore store = LocalStore.get(getApplicationContext());
+            List<Models.Conversation> cs;
+            List<Models.Folder> fs;
+            try {
+                cs = store.listConversations();
+                String q = convSearch == null || convSearch.getText() == null ? ""
+                        : convSearch.getText().toString().trim();
+                if (!q.isEmpty()) {
+                    java.util.Set<Long> hit = store.searchConversationIds(q);
+                    java.util.Iterator<Models.Conversation> it = cs.iterator();
+                    while (it.hasNext()) {
+                        if (!hit.contains(it.next().id)) it.remove();
+                    }
+                }
+                fs = store.listFolders();
+            } catch (Throwable t) {
+                cs = new ArrayList<>();
+                fs = new ArrayList<>();
+            }
+            final List<Models.Conversation> fcs = cs;
+            final List<Models.Folder> ffs = fs;
+            runOnUiThread(() -> applySidebarData(fcs, ffs));
+        }, "load-conversations").start();
+    }
+
+    private void applySidebarData(List<Models.Conversation> cs, List<Models.Folder> fs) {
+        conversations.clear();
+        conversations.addAll(cs);
         folders.clear();
-        folders.addAll(store.listFolders());
+        folders.addAll(fs);
         if (!foldersInitialized) {
-            // 首次加载默认展开所有文件夹；之后保留用户手动折叠的状态
             for (Models.Folder f : folders) expandedFolders.add(f.id);
             foldersInitialized = true;
         } else {
@@ -1514,10 +1546,11 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             if (selectedConversations.isEmpty()) sidebarSelectionMode = false;
         }
         rebuildSidebarRows();
-        convAdapter.notifyDataSetChanged();
+        if (convAdapter != null) convAdapter.notifyDataSetChanged();
         updateSelectionUi();
         // 当前会话可能已被「数据管理」删除：自愈回到欢迎页，避免停留在空白会话
-        String searchNow = convSearch == null || convSearch.getText() == null ? "" : convSearch.getText().toString().trim();
+        String searchNow = convSearch == null || convSearch.getText() == null ? ""
+                : convSearch.getText().toString().trim();
         if (currentConvId != 0 && searchNow.isEmpty()) {
             boolean exists = false;
             for (com.shuochen.api.Models.Conversation c : conversations) {
@@ -1551,7 +1584,14 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private void selectConversation(long convId) {
         // 平板端：点侧栏对话时若右侧正停留内容页，先切回 AI 对话区
         closeContentPage();
-        if (convId == currentConvId) return;
+        if (convId == currentConvId) {
+            // 某些机型上第一次点击已把 currentConvId 设好、消息还在后台查库，
+            // 第二次点击若直接 return 会让用户觉得“必须点两下”。空列表时补一次加载。
+            if (convId != 0 && chatAdapter != null && chatAdapter.getItemCount() == 0) {
+                loadConversation(convId);
+            }
+            return;
+        }
         // 切走前保存当前对话运行态快照（流式文本/工具段/确认卡/日志卡），切回进行中任务时完整恢复
         if (currentConvId > 0) {
             liveSnapshots.put(currentConvId, chatAdapter.snapshotItems());
@@ -1591,10 +1631,22 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         loadConversation(convId);
     }
 
-    /** 加载会话历史（本地存储） */
+    /** 加载会话历史（本地存储，放到后台线程，避免几百条消息/导入数据把主线程卡住）。 */
     private void loadConversation(long convId) {
-        chatAdapter.hideLoading();
-        renderLocalHistory(LocalStore.get(this).listMessages(convId));
+        new Thread(() -> {
+            List<Models.Msg> list;
+            try {
+                list = LocalStore.get(getApplicationContext()).listMessages(convId);
+            } catch (Throwable t) {
+                list = new ArrayList<>();
+            }
+            final List<Models.Msg> data = list;
+            runOnUiThread(() -> {
+                // 用户可能已经切到别的会话：丢弃过期结果，避免串台/“点两次才生效”。
+                if (currentConvId != convId) return;
+                renderLocalHistory(data);
+            });
+        }, "load-conversation").start();
     }
 
     private void renderLocalHistory(List<Models.Msg> list) {
@@ -1714,7 +1766,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private void createThenSend() {
         long id = LocalStore.get(this).createConversation();
         currentConvId = id;
-        loadConversations();
+        loadConversationsAsync();
         emptyState.setVisibility(View.GONE);
         if (emptyAvatar != null) emptyAvatar.stopWelcome();
         doSend();
@@ -1761,7 +1813,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             String t = com.shuochen.util.SessionTitle.suggest(content);
             if (!t.isEmpty() && !"新对话".equals(t)) {
                 LocalStore.get(this).renameConversation(currentConvId, t);
-                loadConversations();
+                loadConversationsAsync();
             }
         } catch (Throwable ignored) { }
     }
@@ -1813,9 +1865,11 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             LocalStore.get(this).truncateFrom(currentConvId, anchor);
         }
         long userMsgId = LocalStore.get(this).addMessage(currentConvId, "user", content, img, null);
+        // 用户消息（含图片）先上云；即使 AI 中途失败/被杀，换机也能看到刚发的图。
+        com.shuochen.util.CloudSync.requestSync(this);
         // 【最近对话】用户一发消息，立刻重排列表：当前会话凭借最新的用户消息时间排到第一位。
         // 只刷新侧栏会话列表，不影响正在构建的聊天流；高亮仍按 currentConvId 判断。
-        loadConversations();
+        loadConversationsAsync();
         try { LocalEngine.notifyUserMessage(currentConvId, userMsgId, content, img); } catch (Throwable ignored) { }
         etInput.setText("");
         hideKeyboard();
@@ -2232,6 +2286,28 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     /** 点击生成的图片：弹窗查看大图并支持保存到设备 */
     private void openImage(String path, String name) {
         try {
+            // 导入对话里的远程图片：后台下载后再全屏显示，避免主线程 NetworkOnMainThread。
+            if (path != null && (path.startsWith("http://") || path.startsWith("https://"))) {
+                ToastUtil.show(this, "正在加载图片…");
+                new Thread(() -> {
+                    try {
+                        okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
+                                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build();
+                        okhttp3.Request req = new okhttp3.Request.Builder().url(path)
+                                .header("User-Agent", "DeepSeekFeiwu-Android").get().build();
+                        try (okhttp3.Response resp = client.newCall(req).execute()) {
+                            if (resp.isSuccessful() && resp.body() != null) {
+                                byte[] data = resp.body().bytes();
+                                runOnUiThread(() -> showImageBytes(data, name));
+                                return;
+                            }
+                        }
+                    } catch (Throwable ignored) { }
+                    runOnUiThread(() -> ToastUtil.show(MainActivity.this, "img_open_fail"));
+                }, "open-remote-image").start();
+                return;
+            }
             // 用户上传的图片在消息里存的是 data URL；直接解码全屏查看，不再当成文件路径。
             if (path != null && path.startsWith("data:")) {
                 int comma = path.indexOf(',');
@@ -2531,11 +2607,101 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                     || lower.endsWith(".wps") || lower.endsWith(".et") || lower.endsWith(".dps")) {
                 return legacyOfficeText(in, name);
             }
-            if (lower.endsWith(".rar") || lower.endsWith(".7z")) {
-                return "【用户发送的压缩包：" + name + "】\n当前版本暂不支持 RAR/7Z 解压，请转成 ZIP 后发送。";
-            }
+            if (lower.endsWith(".7z")) return sevenZText(in, name);
+            if (lower.endsWith(".rar")) return rarText(in, name);
             if (isTextFile(lower)) return "【用户发送的文件：" + name + "】\n" + readText(in, 20000);
             return "【用户发送的文件：" + name + "】\n（该类型暂不支持提取正文，只能看到文件名）";
+        }
+    }
+
+    /** 7z：仅读取文本/Office/PDF 条目，限制条目数与总输出，避免压缩炸弹。 */
+    private String sevenZText(java.io.InputStream in, String name) throws Exception {
+        java.io.File tmp = java.io.File.createTempFile("dw7z", ".7z", getCacheDir());
+        try {
+            try (java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                byte[] buf = new byte[8192];
+                int n, total = 0;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > 80 * 1024 * 1024) throw new Exception("7z 文件过大");
+                    out.write(buf, 0, n);
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            int count = 0;
+            try (org.apache.commons.compress.archivers.sevenz.SevenZFile z =
+                         new org.apache.commons.compress.archivers.sevenz.SevenZFile(tmp)) {
+                org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry e;
+                while ((e = z.getNextEntry()) != null && count < 60 && sb.length() < 24000) {
+                    if (e.isDirectory()) continue;
+                    String n = e.getName() == null ? "" : e.getName();
+                    String lo = n.toLowerCase(java.util.Locale.ROOT);
+                    if (!isTextFile(lo) && !lo.endsWith(".pdf") && !lo.endsWith(".docx")
+                            && !lo.endsWith(".pptx") && !lo.endsWith(".xlsx")) continue;
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    byte[] b = new byte[8192];
+                    int r, total = 0;
+                    while ((r = z.read(b)) != -1) {
+                        total += r;
+                        if (total > 2 * 1024 * 1024) break;
+                        bos.write(b, 0, r);
+                    }
+                    String txt;
+                    if (lo.endsWith(".docx") || lo.endsWith(".pptx") || lo.endsWith(".xlsx")) {
+                        txt = "[二进制 Office 文件，请单独发送]";
+                    } else if (lo.endsWith(".pdf")) {
+                        txt = "[PDF 文件，请单独发送]";
+                    } else {
+                        txt = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                    if (txt.trim().isEmpty()) continue;
+                    sb.append("\n--- ").append(n).append(" ---\n").append(txt.trim()).append('\n');
+                    count++;
+                }
+            }
+            if (sb.length() == 0) return "【用户发送的 7Z：" + name + "】\n（压缩包里没有可读取的文本文件）";
+            if (sb.length() > 24000) sb.setLength(24000);
+            return "【用户发送的 7Z：" + name + "】" + sb;
+        } finally {
+            try { tmp.delete(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** RAR：读取文本条目；加密/固实压缩包给出明确提示，不执行任何文件。 */
+    private String rarText(java.io.InputStream in, String name) throws Exception {
+        java.io.File tmp = java.io.File.createTempFile("dwrar", ".rar", getCacheDir());
+        try {
+            try (java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                byte[] buf = new byte[8192];
+                int n, total = 0;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > 80 * 1024 * 1024) throw new Exception("RAR 文件过大");
+                    out.write(buf, 0, n);
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            try (com.github.junrar.Archive a = new com.github.junrar.Archive(tmp)) {
+                int count = 0;
+                for (com.github.junrar.rarfile.FileHeader h : a.getFileHeaders()) {
+                    if (h == null || h.isDirectory() || count >= 60 || sb.length() > 24000) continue;
+                    String n = h.getFileName() == null ? "" : h.getFileName();
+                    String lo = n.toLowerCase(java.util.Locale.ROOT);
+                    if (!isTextFile(lo)) continue;
+                    try (java.io.InputStream is = a.getInputStream(h)) {
+                        String txt = readText(is, 20000);
+                        if (!txt.trim().isEmpty()) {
+                            sb.append("\n--- ").append(n).append(" ---\n").append(txt.trim()).append('\n');
+                            count++;
+                        }
+                    } catch (Throwable ignored) { }
+                }
+            }
+            if (sb.length() == 0) return "【用户发送的 RAR：" + name + "】\n（压缩包里没有可读取的文本文件，或使用了加密/固实压缩）";
+            if (sb.length() > 24000) sb.setLength(24000);
+            return "【用户发送的 RAR：" + name + "】" + sb;
+        } finally {
+            try { tmp.delete(); } catch (Throwable ignored) { }
         }
     }
 
@@ -2837,6 +3003,89 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     }
 
     // ==================== 图片上传 ====================
+
+    /** 唯一“+”入口：拍照 / 上传图片 / 添加文件统一收进 iOS 风底部弹窗。 */
+    private void showAttachSheet() {
+        final Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(10), dp(10), dp(10), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadii(new float[]{dp(24), dp(24), dp(24), dp(24), dp(24), dp(24), dp(24), dp(24)});
+        root.setBackground(bg);
+
+        TextView title = new TextView(this);
+        title.setText("添加");
+        title.setTextColor(0xFF6B7280);
+        title.setTextSize(13);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(8), 0, dp(8));
+        root.addView(title);
+
+        root.addView(attachRow("拍照", R.drawable.ic_camera, () -> {
+            d.dismiss();
+            pickCamera();
+        }));
+        root.addView(attachRow("上传图片", R.drawable.ic_image, () -> {
+            d.dismiss();
+            pickImage();
+        }));
+        root.addView(attachRow("添加文件", R.drawable.ic_attach, () -> {
+            d.dismiss();
+            fileLauncher.launch(new String[]{"*/*"});
+        }));
+
+        TextView cancel = new TextView(this);
+        cancel.setText("取消");
+        cancel.setTextColor(0xFF17171A);
+        cancel.setTextSize(16);
+        cancel.setTypeface(null, Typeface.BOLD);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, dp(15), 0, dp(15));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(0xFFF4F4F6);
+        cbg.setCornerRadius(dp(18));
+        cancel.setBackground(cbg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(8);
+        root.addView(cancel, clp);
+        cancel.setOnClickListener(v -> d.dismiss());
+
+        d.setContentView(root);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setDimAmount(0.28f);
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        Motion.enterDialog(d, this);
+        d.show();
+    }
+
+    private View attachRow(String label, int icon, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(18), dp(14), dp(18), dp(14));
+        row.setBackgroundResource(R.drawable.conv_row_bg);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icon);
+        iv.setColorFilter(ContextCompat.getColor(this, R.color.text_primary));
+        row.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        tv.setTextSize(16);
+        tv.setPadding(dp(14), 0, 0, 0);
+        row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.setOnClickListener(v -> action.run());
+        return row;
+    }
 
     /** 图片按钮：弹出底部设备照片面板（自动申请相册权限），不再走系统文件选择器 */
     private void pickImage() {
@@ -4836,12 +5085,14 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private static final int ROW_FOLDER = 1;
     private static final int ROW_NEW_FOLDER = 2;
     private static final int ROW_PIN_HEADER = 3;
+    private static final int ROW_TIME_HEADER = 4;
 
     private static class SidebarRow {
         int type;
         Models.Conversation conv;
         Models.Folder folder;
         int count;
+        String label;
     }
 
     /** 侧栏行：置顶 + 未分类会话 + 文件夹（可折叠）+ 新建文件夹入口 */
@@ -4894,15 +5145,42 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 }
             }
         }
-        // 未分类会话（置顶对话已在顶部显示）
+        // 未分类会话按“今天 / 昨天 / 7 天内 / 更早”分组，和参考图一致。
+        // 置顶对话已经在顶部出现，不在时间分组里重复。
+        String currentGroup = null;
         for (Models.Conversation c : conversations) {
             if (c.folderId == 0 && !c.pinned) {
+                String g = timeGroup(c.lastAt);
+                if (!g.equals(currentGroup)) {
+                    SidebarRow h = new SidebarRow();
+                    h.type = ROW_TIME_HEADER;
+                    h.label = g;
+                    sidebarRows.add(h);
+                    currentGroup = g;
+                }
                 SidebarRow r = new SidebarRow();
                 r.type = ROW_CONV;
                 r.conv = c;
                 sidebarRows.add(r);
             }
         }
+    }
+
+    private String timeGroup(long t) {
+        if (t <= 0) t = System.currentTimeMillis();
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.setTimeInMillis(t);
+        int days = dayOfYear(now) - dayOfYear(day);
+        if (now.get(java.util.Calendar.YEAR) != day.get(java.util.Calendar.YEAR)) days = 999;
+        if (days <= 0) return "今天";
+        if (days == 1) return "昨天";
+        if (days <= 7) return "7 天内";
+        return "更早";
+    }
+
+    private int dayOfYear(java.util.Calendar c) {
+        return c.get(java.util.Calendar.DAY_OF_YEAR);
     }
 
     // ==================== 适配器：对话列表 ====================
@@ -4939,13 +5217,16 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             row.setLayoutParams(lp);
             row.setMinimumHeight(dp(40));
 
-            if (type == ROW_PIN_HEADER) {
-                ImageView pin = new ImageView(MainActivity.this);
-                pin.setImageResource(R.drawable.ic_pin);
-                pin.setColorFilter(ContextCompat.getColor(MainActivity.this, R.color.text_secondary));
-                row.addView(pin, new LinearLayout.LayoutParams(dp(14), dp(14)));
+            if (type == ROW_PIN_HEADER || type == ROW_TIME_HEADER) {
+                ImageView pin = null;
+                if (type == ROW_PIN_HEADER) {
+                    pin = new ImageView(MainActivity.this);
+                    pin.setImageResource(R.drawable.ic_pin);
+                    pin.setColorFilter(ContextCompat.getColor(MainActivity.this, R.color.text_secondary));
+                    row.addView(pin, new LinearLayout.LayoutParams(dp(14), dp(14)));
+                }
                 TextView head = new TextView(MainActivity.this);
-                head.setText("置顶");
+                head.setText(type == ROW_PIN_HEADER ? "置顶" : "今天");
                 head.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.text_secondary));
                 head.setTextSize(12);
                 head.setTypeface(null, Typeface.BOLD);
@@ -5015,7 +5296,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 h.check.setVisibility(View.GONE);
                 h.check.setChecked(false);
             }
-            if (r.type == ROW_PIN_HEADER) {
+            if (r.type == ROW_PIN_HEADER || r.type == ROW_TIME_HEADER) {
+                if (r.type == ROW_TIME_HEADER && h.title != null) h.title.setText(r.label);
                 h.itemView.setOnClickListener(null);
                 h.itemView.setOnLongClickListener(null);
                 return;

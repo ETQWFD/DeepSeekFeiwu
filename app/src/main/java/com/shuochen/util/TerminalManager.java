@@ -708,14 +708,19 @@ public final class TerminalManager {
         try { p.getOutputStream().close(); } catch (Throwable ignored) {}
         sCurrentProcess = p;
         if (sCancelRequested) kill(p);
-        byte[] buf = new byte[8192];
-        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-        try (InputStream in = p.getInputStream()) {
+        // 关键：按字符流读取，不能按字节块 new String(...)。
+        // apt/pip 输出中文或 emoji 时，一个 UTF-8 汉字常被 8192 字节边界切断，
+        // 旧实现会在分块处生成 �，终端看起来“输出有问题/乱码”。
+        char[] cbuf = new char[4096];
+        StringBuilder captured = new StringBuilder();
+        try (java.io.InputStreamReader reader = new java.io.InputStreamReader(
+                p.getInputStream(), StandardCharsets.UTF_8)) {
             int n;
-            while ((n = in.read(buf)) != -1) {
-                bos.write(buf, 0, n);
-                if (chunkCb != null) chunkCb.accept(new String(buf, 0, n, StandardCharsets.UTF_8));
-                if (bos.size() > 200_000) {
+            while ((n = reader.read(cbuf)) != -1) {
+                String part = new String(cbuf, 0, n);
+                captured.append(part);
+                if (chunkCb != null) chunkCb.accept(part);
+                if (captured.length() > 200_000) {
                     kill(p);
                     break;
                 }
@@ -735,7 +740,7 @@ public final class TerminalManager {
                 if (nw.startsWith("/")) setCwd(c, nw);
             }
         } catch (Throwable ignored) {}
-        String output = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        String output = captured.toString();
         if (output.length() > 200_000) output = output.substring(0, 200_000) + T.get(c, "tm_output_cut");
         int exitCode = -1;
         try { exitCode = p.exitValue(); } catch (Exception ignored) { }

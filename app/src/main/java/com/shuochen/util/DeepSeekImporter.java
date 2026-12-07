@@ -279,8 +279,19 @@ public final class DeepSeekImporter {
         for (String[] m : msgs) {
             String role = "assistant".equals(m[0]) ? "assistant" : "user";
             String content = m[1] == null ? "" : m[1].trim();
-            if (content.isEmpty()) continue;
-            store.addMessage(convId, role, content, null, null,
+            String image = null;
+            int mark = content.indexOf("[[DWIMG:");
+            if (mark >= 0) {
+                int end = content.indexOf("]]", mark);
+                if (end > mark) {
+                    image = content.substring(mark + 8, end).trim();
+                    content = (content.substring(0, mark) + content.substring(end + 2)).trim();
+                }
+            }
+            if (content.isEmpty() && (image == null || image.isEmpty())) continue;
+            // 图片也写入 image 字段：新版导出里的图片会随 chats.enc 一起上云，
+            // 换设备后不再只剩一句“图片”却看不到图。
+            store.addMessage(convId, role, content, image, null,
                     "assistant".equals(role) ? "done" : "ok");
             added++;
         }
@@ -331,6 +342,7 @@ public final class DeepSeekImporter {
                 if (norm == null) continue;
                 String c = contentOf(f.get("content"));
                 if (c.isEmpty()) c = contentOf(f.get("text"));
+                c = appendImageMarker(f, c);
                 if (!c.trim().isEmpty()) out.add(new String[]{norm, c});
             }
             if (out.size() > before) return;
@@ -355,6 +367,7 @@ public final class DeepSeekImporter {
         String norm = (role.contains("user") || role.contains("human")) ? "user" : "assistant";
         String content = contentOf(m.has("content") ? m.get("content") : m.get("text"));
         if (content.isEmpty() && m.has("message")) content = contentOf(m.get("message"));
+        content = appendImageMarker(m, content);
         if (!content.isEmpty()) out.add(new String[]{norm, content});
     }
 
@@ -419,13 +432,69 @@ public final class DeepSeekImporter {
         }
     }
 
+
+    /** 从消息里提取图片字段/markdown 图片，作为内部标记交给写库阶段拆到 image 列。 */
+    private static String appendImageMarker(JsonObject o, String content) {
+        String c = content == null ? "" : content;
+        String img = "";
+        for (String k : new String[]{"image", "image_url", "imageUrl", "img", "picture", "photo"}) {
+            if (o != null && o.has(k)) {
+                String v = contentOf(o.get(k)).trim();
+                if (v.startsWith("http") || v.startsWith("data:image/") || v.startsWith("file:")) {
+                    img = v;
+                    break;
+                }
+            }
+        }
+        if (img.isEmpty() && o != null) {
+            for (String key : new String[]{"images", "files", "attachments", "uploaded_files"}) {
+                if (img.isEmpty() && o.has(key) && o.get(key).isJsonArray()) {
+                    for (JsonElement x : o.getAsJsonArray(key)) {
+                        if (x == null || x.isJsonNull()) continue;
+                        if (x.isJsonObject()) {
+                            JsonObject fo = x.getAsJsonObject();
+                            String mime = optString(fo, "mime_type");
+                            if (mime.isEmpty()) mime = optString(fo, "mimeType");
+                            String v = contentOf(fo.get("image_url"));
+                            if (v.isEmpty()) v = contentOf(fo.get("url"));
+                            if (v.isEmpty()) v = contentOf(fo.get("src"));
+                            if (v.startsWith("http") || v.startsWith("data:image/")) {
+                                if (mime.isEmpty() || mime.startsWith("image/")) { img = v; break; }
+                            }
+                        } else {
+                            String v = contentOf(x).trim();
+                            if (v.startsWith("http") || v.startsWith("data:image/")) { img = v; break; }
+                        }
+                    }
+                }
+            }
+        }
+        // 新版 DeepSeek 导出把图片放在 content 的 image_url 块里：{"type":"image_url","image_url":{"url":"..."}}
+        if (img.isEmpty() && o != null && o.has("content") && o.get("content").isJsonArray()) {
+            for (JsonElement x : o.getAsJsonArray("content")) {
+                if (!x.isJsonObject()) continue;
+                JsonObject part = x.getAsJsonObject();
+                String v = contentOf(part.get("image_url"));
+                if (v.isEmpty()) v = contentOf(part.get("url"));
+                if (v.startsWith("http") || v.startsWith("data:image/")) { img = v; break; }
+            }
+        }
+        if (img.isEmpty()) {
+            java.util.regex.Matcher mm = java.util.regex.Pattern
+                    .compile("!\\[[^\\]]*]\\((https?://[^)\\s]+)\\)").matcher(c);
+            if (mm.find()) img = mm.group(1);
+        }
+        if (!img.isEmpty() && !c.contains(img)) c = c + "\n[[DWIMG:" + img + "]]";
+        return c;
+    }
+
     private static String contentOf(JsonElement e) {
         if (e == null || e.isJsonNull()) return "";
         if (e.isJsonPrimitive()) return e.getAsString();
         if (e.isJsonObject()) {
             JsonObject o = e.getAsJsonObject();
             if (o.has("parts") && o.get("parts").isJsonArray()) return contentOf(o.get("parts"));
-            for (String k : new String[]{"text", "content", "value", "answer", "message"}) {
+            for (String k : new String[]{"text", "content", "value", "answer", "message", "url", "src"}) {
                 if (o.has(k)) {
                     String s = contentOf(o.get(k));
                     if (!s.isEmpty()) return s;

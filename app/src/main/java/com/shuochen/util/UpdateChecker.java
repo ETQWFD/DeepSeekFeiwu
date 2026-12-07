@@ -140,17 +140,25 @@ public final class UpdateChecker {
 
         TextView msg = new TextView(host);
         String body = T.fmt(host, "update_found_body", versionName(host));
-        if (changelog != null && !changelog.trim().isEmpty()) {
-            body = body + "\n\n" + changelog;
-        }
+        String notes = changelog == null ? "" : changelog.trim();
+        // Release 说明可能非常长：只保留前 1600 字，并放进固定高度可滚动区域，
+        // 保证“立即更新”按钮始终在屏幕内、可点击。
+        if (notes.length() > 1600) notes = notes.substring(0, 1600) + "…";
+        if (!notes.isEmpty()) body = body + "\n\n" + notes;
         msg.setText(body);
         msg.setTextColor(ContextCompat.getColor(host, R.color.text_secondary));
         msg.setTextSize(14);
         msg.setLineSpacing(dp(host, 3), 1.0f);
+        msg.setTextIsSelectable(true);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(host);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.addView(msg);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.min(dp(host, 360),
+                        Math.round(host.getResources().getDisplayMetrics().heightPixels * 0.48f)));
         mlp.topMargin = dp(host, 10);
-        content.addView(msg, mlp);
+        content.addView(scroll, mlp);
 
         LinearLayout btns = new LinearLayout(host);
         btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -207,5 +215,11 @@ public final class UpdateChecker {
             }
         });
         d.show();
+        // 按钮永远在滚动区外，且弹窗最大高度受控。
+        if (w != null) {
+            w.setLayout((int) Math.min(host.getResources().getDimensionPixelSize(R.dimen.dialog_max_width),
+                            host.getResources().getDisplayMetrics().widthPixels - dp(host, 32)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 }

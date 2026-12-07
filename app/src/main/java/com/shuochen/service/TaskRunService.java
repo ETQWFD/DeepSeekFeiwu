@@ -158,7 +158,7 @@ public class TaskRunService extends Service {
                 new Intent(c, com.shuochen.ui.MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return b.setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("DeepSeek飞物")
+                .setContentTitle("deepseek_废物")
                 .setContentText("AI 任务运行中")
                 .setContentIntent(pi)
                 .setOngoing(true)

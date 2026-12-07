@@ -275,39 +275,18 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <!-- 从右往左：发送键、图片、拍照、文件 -->
+                <!-- 从右往左：发送键、唯一“+”入口（拍照/图片/文件全部收进弹窗） -->
                 <ImageButton
-                    android:id="@+id/btnFile"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginStart="2dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="发送文件"
-                    android:padding="8dp"
+                    android:id="@+id/btnAdd"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/chip_solid_bg"
+                    android:contentDescription="添加图片或文件"
+                    android:padding="9dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_attach"
-                    app:tint="@color/text_secondary" />
-
-                <ImageButton
-                    android:id="@+id/btnCamera"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginStart="2dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="拍照"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_camera"
-                    app:tint="@color/text_secondary" />
-
-                <ImageButton
-                    android:id="@+id/btnImage"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginStart="2dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="@string/desc_upload_image"
-                    android:tag="desc:desc_upload_image" />
+                    android:src="@drawable/ic_plus"
+                    app:tint="@color/text_primary" />
 
                 <ImageButton
                     android:id="@+id/btnSend"

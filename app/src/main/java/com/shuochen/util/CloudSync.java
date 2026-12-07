@@ -58,9 +58,11 @@ public final class CloudSync {
     private static final String K_NAME = "name";
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(180, TimeUnit.SECONDS)
+            // 登录/同步必须有明确上限：旧版 30s connect + 120s read + 3 次重试，
+            // 弱网下按钮会永远停在“登录中”，用户只能杀进程。
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(35, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build();
     private static final ScheduledExecutorService SYNC = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -79,12 +81,17 @@ public final class CloudSync {
         public int conversations;
     }
 
+    /** 登录阶段回调：true=检测到新账号，正在注册；false=老账号，正在校验密码。 */
+    public interface ModeListener {
+        void onMode(boolean isNew);
+    }
+
     private static SharedPreferences sp(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     public static boolean isConfigured() {
-        return BuildConfig.CLOUD_GITHUB_TOKEN != null && !BuildConfig.CLOUD_GITHUB_TOKEN.trim().isEmpty();
+        return TokenVault.hasGithubToken();
     }
 
     public static boolean isLoggedIn(Context c) {
@@ -230,12 +237,18 @@ public final class CloudSync {
 
     /** 登录；不存在则自动注册。网络与加解密都在当前线程执行，调用方需放在后台线程。 */
     public static Result loginOrRegister(Context c, String email, String password) throws Exception {
+        return loginOrRegister(c, email, password, null);
+    }
+
+    /** 登录/注册；onMode 会在确定“新账号/老账号”后立即回调，用于弹窗标题切换。 */
+    public static Result loginOrRegister(Context c, String email, String password,
+                                         ModeListener onMode) throws Exception {
         if (!isConfigured()) throw new Exception("云仓库令牌未配置");
         email = email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
         password = password == null ? "" : password;
         if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw new Exception("邮箱格式不正确");
         if (password.length() < 6) throw new Exception("密码至少 6 位");
-        if (BuildConfig.CLOUD_GITHUB_TOKEN.trim().isEmpty()) throw new Exception("云仓库令牌未配置");
+        if (TokenVault.githubToken().isEmpty()) throw new Exception("云仓库令牌未配置");
 
         String hash = sha256Hex(email);
         String dir = "user/" + hash + "/";
@@ -249,11 +262,13 @@ public final class CloudSync {
             if (indexHasEmail(email)) {
                 throw new Exception("检测到该邮箱已注册，但云端资料暂时读取失败，请稍后重试，不要重新注册");
             }
+            if (onMode != null) onMode.onMode(true);
             // 新账号从空白数据开始，避免把上一台设备/上一个账号的聊天带给新用户。
             clearLocalForAccountSwitch(c);
             register(c, email, password, hash, dir);
             r.isNew = true;
         } else {
+            if (onMode != null) onMode.onMode(false);
             String salt = opt(profile, "salt");
             String verifier = opt(profile, "verifier");
             if (salt.isEmpty() || verifier.isEmpty()) throw new Exception("云端账号资料损坏");
@@ -533,10 +548,17 @@ public final class CloudSync {
     private static String encrypt(String plain, byte[] key) throws Exception {
         byte[] iv = new byte[12];
         new SecureRandom().nextBytes(iv);
+        // v2：先 gzip 再 AES-GCM，聊天记录里的 JSON/Markdown 通常能缩到 1/3，
+        // 避免一多就超过 GitHub Contents API 1MB 内联返回上限。
+        ByteArrayOutputStream gz = new ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(gz)) {
+            gzip.write(plain.getBytes(StandardCharsets.UTF_8));
+        }
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
-        byte[] data = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+        byte[] data = c.doFinal(gz.toByteArray());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write('G'); out.write('Z'); out.write('1');
         out.write(iv);
         out.write(data);
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
@@ -544,12 +566,23 @@ public final class CloudSync {
 
     private static String decrypt(String enc, byte[] key) throws Exception {
         byte[] all = Base64.decode(enc, Base64.DEFAULT);
-        if (all.length < 13) return "";
-        byte[] iv = java.util.Arrays.copyOfRange(all, 0, 12);
-        byte[] data = java.util.Arrays.copyOfRange(all, 12, all.length);
+        boolean gzip = all.length >= 4 && all[0] == 'G' && all[1] == 'Z' && all[2] == '1';
+        int off = gzip ? 3 : 0;
+        if (all.length - off < 13) return "";
+        byte[] iv = java.util.Arrays.copyOfRange(all, off, off + 12);
+        byte[] data = java.util.Arrays.copyOfRange(all, off + 12, all.length);
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
-        return new String(c.doFinal(data), StandardCharsets.UTF_8);
+        byte[] plain = c.doFinal(data);
+        if (!gzip) return new String(plain, StandardCharsets.UTF_8);
+        try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
+                new java.io.ByteArrayInputStream(plain))) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
     }
 
     private static String apiUrl(String path) {
@@ -576,14 +609,31 @@ public final class CloudSync {
         JsonObject o = getJson(path);
         if (o == null) return null;
         String content = opt(o, "content").replace("\n", "").replace("\r", "");
-        return content.isEmpty() ? "" : content;
+        if (!content.isEmpty()) return content;
+        // GitHub Contents API 对 >1MB 的文件不返回 content，只给 download_url。
+        // 旧实现直接返回空字符串，导致 2MB+ 的 chats.enc 永远恢复不了：
+        // 换手机后看起来“登录成功但没有历史/图片/头像”，正是这个分支造成的。
+        String download = opt(o, "download_url");
+        if (download.isEmpty()) return "";
+        Request req = new Request.Builder().url(download)
+                .header("Authorization", "Bearer " + TokenVault.githubToken())
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "DeepSeekFeiwu-Android")
+                .get().build();
+        try (Response resp = HTTP.newCall(req).execute()) {
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw new Exception("云端文件下载失败 HTTP " + resp.code());
+            }
+            byte[] bytes = resp.body().bytes();
+            return Base64.encodeToString(bytes, Base64.NO_WRAP);
+        }
     }
 
     private static JsonObject getJson(String path) throws Exception {
         Exception last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < 2; attempt++) {
             Request req = new Request.Builder().url(apiUrl(path))
-                    .header("Authorization", "Bearer " + BuildConfig.CLOUD_GITHUB_TOKEN)
+                    .header("Authorization", "Bearer " + TokenVault.githubToken())
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "DeepSeekFeiwu-Android")
                     .get().build();
@@ -625,7 +675,7 @@ public final class CloudSync {
         JsonObject old = getJson(path);
         if (old != null && old.has("sha")) body.addProperty("sha", old.get("sha").getAsString());
         Request req = new Request.Builder().url(apiUrl(path))
-                .header("Authorization", "Bearer " + BuildConfig.CLOUD_GITHUB_TOKEN)
+                .header("Authorization", "Bearer " + TokenVault.githubToken())
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "DeepSeekFeiwu-Android")
                 .put(RequestBody.create(JSON, body.toString())).build();
@@ -645,7 +695,7 @@ public final class CloudSync {
         body.addProperty("sha", o.get("sha").getAsString());
         body.addProperty("branch", "main");
         Request req = new Request.Builder().url(apiUrl(path))
-                .header("Authorization", "Bearer " + BuildConfig.CLOUD_GITHUB_TOKEN)
+                .header("Authorization", "Bearer " + TokenVault.githubToken())
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "DeepSeekFeiwu-Android")
                 .delete(RequestBody.create(JSON, body.toString())).build();

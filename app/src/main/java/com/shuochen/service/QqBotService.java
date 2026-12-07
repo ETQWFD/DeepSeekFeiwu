@@ -46,6 +46,13 @@ public class QqBotService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // 用户已经关闭：即使系统把 START_STICKY 的服务重新拉起，也必须立刻退出，
+        // 否则 QQ 机器人会出现“设置里关了但通知栏还在、连接断不掉”的幽灵状态。
+        if (!com.shuochen.util.QqBotStore.isEnabled(this)) {
+            QqBot.stop(this);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         try {
             createChannel();
             startForeground(NOTIF_ID, buildNotification());
@@ -55,7 +62,7 @@ public class QqBotService extends Service {
             return START_NOT_STICKY;
         }
         QqBot.start(this);
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     @Override
