@@ -1,10 +1,8 @@
-DeepSeek 飞物
+deepseek_废物
 Copyright (c) 2026 deepseek废物团队 / ETC
 
-本项目的部分界面与交互参考了 StRCode：
+本项目的部分交互和工程结构参考了 StRCode：
+Copyright (c) 2026 StRYINL
 https://github.com/serjxfxuudnp/StRCode
-StRCode 以 MIT License 发布，Copyright (c) 2026 StRYINL。
-完整许可见 LICENSE-StRCode。
 
-本项目整体同样以 MIT License 发布，完整许可见 LICENSE。
-软件内「关于 → 开源许可」同时展示以上两份 MIT 许可。
+本项目与 StRCode 均以 MIT License 发布，详见 LICENSE 与 LICENSE-StRCode。
