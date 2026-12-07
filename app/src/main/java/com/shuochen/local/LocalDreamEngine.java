@@ -89,7 +89,8 @@ public final class LocalDreamEngine {
                     exe.getAbsolutePath(),
                     "--type", "sd15cpu",
                     "--model_dir", dir.getAbsolutePath(),
-                    "--port", String.valueOf(port));
+                    "--port", String.valueOf(port),
+                    "--no_img2img");
             pb.directory(exe.getParentFile());
             pb.redirectErrorStream(true);
             String sysLib = is64 ? "lib64" : "lib";

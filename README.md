@@ -4,7 +4,7 @@
 
 ## 下载
 
-- 最新 APK：`deepseek_feiwu_V5.24.apk`（201,824,518 字节，约 192 MB）
+- 最新 APK：`deepseek_feiwu_V5.24.apk`（201,824,769 字节，约 192 MB）
 - Release：https://github.com/ETQWFD/DeepSeekFeiwu/releases/latest
 - 官网：https://etqwfd.github.io/DeepSeekFeiwu/
 - 云仓库：https://github.com/ETQWFD/DeepSeekFeiwu-Cloud

@@ -274,6 +274,12 @@ public class ModelMarketActivity extends Activity {
                 ToastUtil.show(this, "已有模型正在下载，请稍候");
                 return;
             }
+            long need = it.size * 2L + 200L * 1024 * 1024;
+            long free = getFilesDir().getUsableSpace();
+            if (free < need) {
+                ToastUtil.show(this, "存储空间不足：下载和解压约需 " + (need / 1024 / 1024 / 1024 + 1) + "GB");
+                return;
+            }
             downloading = true;
             btn.setEnabled(false);
             btn.setAlpha(0.5f);
@@ -305,6 +311,7 @@ public class ModelMarketActivity extends Activity {
     private void downloadImage(ImageItem it, File zip, File dir, ProgressBar bar, TextView btn) {
         new Thread(() -> {
             File tmp = new File(zip.getAbsolutePath() + ".part");
+            File tmpDir = new File(zip.getParentFile(), it.id + "_tmp");
             try {
                 File parent = zip.getParentFile();
                 if (parent != null && !parent.exists()) parent.mkdirs();
@@ -333,7 +340,6 @@ public class ModelMarketActivity extends Activity {
                     }
                 }
                 main.post(() -> { bar.setProgress(100); btn.setText("解压中"); });
-                File tmpDir = new File(parent, it.id + "_tmp");
                 deleteTree(tmpDir);
                 if (!tmpDir.mkdirs()) throw new Exception("无法创建解压目录");
                 unzipFlat(tmp, tmpDir);
@@ -351,6 +357,7 @@ public class ModelMarketActivity extends Activity {
                 });
             } catch (Throwable t) {
                 try { tmp.delete(); } catch (Throwable ignored) { }
+                deleteTree(tmpDir);
                 main.post(() -> {
                     downloading = false;
                     bar.setVisibility(View.GONE);
@@ -461,6 +468,12 @@ public class ModelMarketActivity extends Activity {
             }
             if (downloading) {
                 ToastUtil.show(this, "已有模型正在下载，请稍候");
+                return;
+            }
+            long need = it.size + 200L * 1024 * 1024;
+            long free = getFilesDir().getUsableSpace();
+            if (free < need) {
+                ToastUtil.show(this, "存储空间不足：至少需要 " + (need / 1024 / 1024 / 1024 + 1) + "GB");
                 return;
             }
             downloading = true;
