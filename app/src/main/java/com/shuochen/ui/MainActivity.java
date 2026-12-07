@@ -2472,6 +2472,10 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             ToastUtil.show(this, "不支持 APK / EXE / iOS 安装包");
             return;
         }
+        if (m.startsWith("image/") || isImageFile(name)) {
+            processImage(uri);
+            return;
+        }
         if (size > 30L * 1024 * 1024) {
             ToastUtil.show(this, "文件太大，最大支持 30MB");
             return;
@@ -2499,6 +2503,13 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         }, "file-extract").start();
     }
 
+    private static boolean isImageFile(String name) {
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
+                || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".bmp")
+                || n.endsWith(".heic") || n.endsWith(".heif");
+    }
+
     private String extractFileText(Uri uri, String name) throws Exception {
         String lower = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
         try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
@@ -2506,25 +2517,164 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             if (lower.endsWith(".pptx")) return officeText(in, "pptx");
             if (lower.endsWith(".docx")) return officeText(in, "docx");
             if (lower.endsWith(".xlsx")) return officeText(in, "xlsx");
+            if (lower.endsWith(".odt")) return officeText(in, "odt");
+            if (lower.endsWith(".ods")) return officeText(in, "ods");
+            if (lower.endsWith(".odp")) return officeText(in, "odp");
+            if (lower.endsWith(".epub")) return officeText(in, "epub");
             if (lower.endsWith(".zip")) return zipText(in);
-            if (lower.endsWith(".pdf")) {
-                return "【用户发送的 PDF：" + name + "】\n当前版本暂不能提取 PDF 正文，请把 PDF 转成 pptx/docx/图片或复制文字后发送。";
+            if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) return tarText(in, true);
+            if (lower.endsWith(".tar")) return tarText(in, false);
+            if (lower.endsWith(".gz")) return gzipText(in);
+            if (lower.endsWith(".pdf")) return pdfText(in, name);
+            if (lower.endsWith(".rtf")) return rtfText(in, name);
+            if (lower.endsWith(".doc") || lower.endsWith(".ppt") || lower.endsWith(".xls")
+                    || lower.endsWith(".wps") || lower.endsWith(".et") || lower.endsWith(".dps")) {
+                return legacyOfficeText(in, name);
+            }
+            if (lower.endsWith(".rar") || lower.endsWith(".7z")) {
+                return "【用户发送的压缩包：" + name + "】\n当前版本暂不支持 RAR/7Z 解压，请转成 ZIP 后发送。";
             }
             if (isTextFile(lower)) return "【用户发送的文件：" + name + "】\n" + readText(in, 20000);
             return "【用户发送的文件：" + name + "】\n（该类型暂不支持提取正文，只能看到文件名）";
         }
     }
 
+    private String pdfText(java.io.InputStream in, String name) throws Exception {
+        try {
+            com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+        } catch (Throwable ignored) { }
+        com.tom_roush.pdfbox.pdmodel.PDDocument doc = null;
+        try {
+            doc = com.tom_roush.pdfbox.pdmodel.PDDocument.load(in);
+            com.tom_roush.pdfbox.text.PDFTextStripper stripper =
+                    new com.tom_roush.pdfbox.text.PDFTextStripper();
+            stripper.setSortByPosition(true);
+            String text = stripper.getText(doc);
+            if (text == null) text = "";
+            text = text.trim();
+            if (text.length() > 20000) text = text.substring(0, 20000) + "\n…（内容过长已截断）";
+            if (text.isEmpty()) return "【用户发送的 PDF：" + name + "】\n（PDF 没有可提取的文字，可能是扫描件/纯图片）";
+            return "【用户发送的 PDF：" + name + "】\n" + text;
+        } finally {
+            if (doc != null) try { doc.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private String rtfText(java.io.InputStream in, String name) throws Exception {
+        String raw = readText(in, 120000);
+        String text = raw.replaceAll("\\\\'[0-9a-fA-F]{2}", " ")
+                .replaceAll("\\\\u-?[0-9]+\\??", " ")
+                .replaceAll("\\\\[a-zA-Z]+-?[0-9]* ?", " ")
+                .replace("{", "").replace("}", "").replace("\\r", "\n").replace("\\n", "\n");
+        text = text.replaceAll("[ \t]{2,}", " ").trim();
+        if (text.length() > 20000) text = text.substring(0, 20000) + "\n…（内容过长已截断）";
+        return "【用户发送的 RTF：" + name + "】\n" + text;
+    }
+
+    private String legacyOfficeText(java.io.InputStream in, String name) throws Exception {
+        byte[] bytes = readAllBytes(in);
+        StringBuilder out = new StringBuilder();
+        // 旧版 Office 多为 OLE 二进制，正文常见 UTF-16LE 片段；这里做尽力提取并标明可能不完整。
+        String utf16 = new String(bytes, java.nio.charset.StandardCharsets.UTF_16LE);
+        String ascii = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        collectReadable(utf16, out);
+        collectReadable(ascii, out);
+        String text = out.toString().replaceAll("[ \t]{2,}", " ").trim();
+        if (text.length() > 20000) text = text.substring(0, 20000) + "\n…（内容过长已截断）";
+        if (text.isEmpty()) return "【用户发送的旧版办公文件：" + name + "】\n（没有提取到可读文字，建议另存为 docx/pptx/xlsx 后发送）";
+        return "【用户发送的旧版办公文件：" + name + "】\n（二进制格式，提取文本可能不完整）\n" + text;
+    }
+
+    private static void collectReadable(String src, StringBuilder out) {
+        StringBuilder run = new StringBuilder();
+        for (int i = 0; i < src.length() && out.length() < 24000; i++) {
+            char c = src.charAt(i);
+            if (c == '\n' || c == '\r' || c == '\t' || (c >= 32 && c < 0x7f)
+                    || (c >= 0x4e00 && c <= 0x9fff)) {
+                run.append(c);
+                if (c == '\n' || c == '\r') {
+                    if (run.length() >= 4) out.append(run).append('\n');
+                    run.setLength(0);
+                }
+            } else {
+                if (run.length() >= 4) out.append(run).append('\n');
+                run.setLength(0);
+            }
+        }
+        if (run.length() >= 4) out.append(run).append('\n');
+    }
+
+    private String gzipText(java.io.InputStream in) throws Exception {
+        try (java.util.zip.GZIPInputStream gz = new java.util.zip.GZIPInputStream(in)) {
+            return "【GZIP 文本内容】\n" + readText(gz, 20000);
+        }
+    }
+
+    private String tarText(java.io.InputStream raw, boolean gzip) throws Exception {
+        java.io.InputStream in = gzip ? new java.util.zip.GZIPInputStream(raw) : raw;
+        StringBuilder out = new StringBuilder("【TAR 内容清单】\n");
+        byte[] header = new byte[512];
+        try {
+            while (in.read(header) == 512) {
+                String entry = new String(header, 0, 100, java.nio.charset.StandardCharsets.UTF_8)
+                        .replace("\u0000", "").trim();
+                if (entry.isEmpty()) break;
+                long size = 0;
+                try {
+                    String sz = new String(header, 124, 12, java.nio.charset.StandardCharsets.US_ASCII)
+                            .replace("\u0000", "").trim();
+                    size = Long.parseLong(sz, 8);
+                } catch (Throwable ignored) { }
+                out.append("- ").append(entry).append('\n');
+                long left = size;
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                while (left > 0) {
+                    int n = in.read(buf, 0, (int) Math.min(buf.length, left));
+                    if (n < 0) break;
+                    body.write(buf, 0, n);
+                    left -= n;
+                }
+                int pad = (int) ((512 - (size % 512)) % 512);
+                byte[] skip = new byte[pad];
+                int off = 0;
+                while (off < pad) {
+                    int n = in.read(skip, off, pad - off);
+                    if (n < 0) break;
+                    off += n;
+                }
+                String lower = entry.toLowerCase(java.util.Locale.ROOT);
+                if (isTextFile(lower) && out.length() < 20000) {
+                    String t = new String(body.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                    if (!t.trim().isEmpty()) out.append("  ┌ ").append(t.substring(0, Math.min(t.length(), 4000))
+                            .replace("\n", "\n  │ ")).append('\n');
+                }
+            }
+        } finally {
+            if (gzip) try { in.close(); } catch (Throwable ignored) { }
+        }
+        return out.toString();
+    }
+
     private static boolean isTextFile(String n) {
         return n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".csv")
-                || n.endsWith(".json") || n.endsWith(".xml") || n.endsWith(".html")
-                || n.endsWith(".htm") || n.endsWith(".java") || n.endsWith(".kt")
-                || n.endsWith(".py") || n.endsWith(".js") || n.endsWith(".ts")
-                || n.endsWith(".css") || n.endsWith(".log") || n.endsWith(".yml")
-                || n.endsWith(".yaml") || n.endsWith(".ini") || n.endsWith(".cfg")
-                || n.endsWith(".gradle") || n.endsWith(".properties") || n.endsWith(".c")
-                || n.endsWith(".cpp") || n.endsWith(".h") || n.endsWith(".go")
-                || n.endsWith(".rs") || n.endsWith(".sql");
+                || n.endsWith(".tsv") || n.endsWith(".json") || n.endsWith(".xml")
+                || n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".java")
+                || n.endsWith(".kt") || n.endsWith(".py") || n.endsWith(".js")
+                || n.endsWith(".ts") || n.endsWith(".jsx") || n.endsWith(".tsx")
+                || n.endsWith(".vue") || n.endsWith(".css") || n.endsWith(".scss")
+                || n.endsWith(".log") || n.endsWith(".yml") || n.endsWith(".yaml")
+                || n.endsWith(".toml") || n.endsWith(".ini") || n.endsWith(".cfg")
+                || n.endsWith(".conf") || n.endsWith(".gradle") || n.endsWith(".properties")
+                || n.endsWith(".c") || n.endsWith(".cpp") || n.endsWith(".h")
+                || n.endsWith(".hpp") || n.endsWith(".go") || n.endsWith(".rs")
+                || n.endsWith(".sql") || n.endsWith(".sh") || n.endsWith(".bat")
+                || n.endsWith(".ps1") || n.endsWith(".lua") || n.endsWith(".php")
+                || n.endsWith(".rb") || n.endsWith(".swift") || n.endsWith(".dart")
+                || n.endsWith(".m") || n.endsWith(".mm") || n.endsWith(".pl")
+                || n.endsWith(".r") || n.endsWith(".tex") || n.endsWith(".diff")
+                || n.endsWith(".patch") || n.endsWith(".srt") || n.endsWith(".vtt")
+                || n.endsWith(".ass") || n.endsWith(".eml") || n.endsWith(".vcf");
     }
 
     /** 读取 ZIP 当前条目，不关闭外层 ZipInputStream。 */
@@ -2578,7 +2728,11 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                 boolean take = ("pptx".equals(kind) && n.startsWith("ppt/slides/slide") && n.endsWith(".xml"))
                         || ("docx".equals(kind) && "word/document.xml".equals(n))
                         || ("xlsx".equals(kind) && (n.equals("xl/sharedStrings.xml")
-                        || (n.startsWith("xl/worksheets/sheet") && n.endsWith(".xml"))));
+                        || (n.startsWith("xl/worksheets/sheet") && n.endsWith(".xml"))))
+                        || (("odt".equals(kind) || "ods".equals(kind) || "odp".equals(kind))
+                        && "content.xml".equals(n))
+                        || ("epub".equals(kind) && (n.endsWith(".xhtml") || n.endsWith(".html")
+                        || n.endsWith(".htm")));
                 if (!take) continue;
                 String xml = readEntry(zip, 200000);
                 if ("pptx".equals(kind)) {
@@ -2587,6 +2741,16 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
                     if (!t.isEmpty()) out.append("【第").append(slide).append("页】\n").append(t).append('\n');
                 } else if ("docx".equals(kind)) {
                     String t = xmlText(xml, "w:t");
+                    if (!t.isEmpty()) out.append(t).append('\n');
+                } else if ("odt".equals(kind) || "ods".equals(kind) || "odp".equals(kind)) {
+                    String t = xmlText(xml, "text:p");
+                    if (t.isEmpty()) t = xmlText(xml, "text:h");
+                    if (!t.isEmpty()) out.append(t).append('\n');
+                } else if ("epub".equals(kind)) {
+                    String t = xml.replaceAll("<[^>]+>", " ")
+                            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                            .replace("&quot;", "\"").replace("&#39;", "'")
+                            .replaceAll("[ \t]{2,}", " ").trim();
                     if (!t.isEmpty()) out.append(t).append('\n');
                 } else {
                     String t = xmlText(xml, "t");
