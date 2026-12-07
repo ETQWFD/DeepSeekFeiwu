@@ -21,6 +21,8 @@
     <!-- 扫一扫：zxing 的 BeepManager 解码成功后会直接 vibrator.vibrate()，
          未声明该权限会抛 SecurityException 导致扫完即闪退 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 声音样本：录制 6 秒，仅本机分析，不上传 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- 桌面宠物：在其他应用上层显示悬浮窗（用户需在系统设置里手动授权） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -153,6 +155,16 @@
 
         <activity
             android:name=".ui.ModelMarketActivity"
+            android:exported="false"
+            android:configChanges="orientation|keyboardHidden" />
+
+        <activity
+            android:name=".ui.PermissionCenterActivity"
+            android:exported="false"
+            android:configChanges="orientation|keyboardHidden" />
+
+        <activity
+            android:name=".ui.VoiceSampleActivity"
             android:exported="false"
             android:configChanges="orientation|keyboardHidden" />
 

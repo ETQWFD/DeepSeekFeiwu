@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat;
 
 import com.shuochen.R;
 import com.shuochen.local.LocalVideoGenerator;
+import com.shuochen.local.RemoteVideoGenerator;
+import com.shuochen.util.Config;
 import com.shuochen.util.ToastUtil;
 import com.shuochen.util.TopScrim;
 
@@ -131,19 +133,38 @@ public class VideoActivity extends Activity {
         busy = true;
         generate.setEnabled(false);
         generate.setAlpha(0.55f);
-        status.setText("正在生成…");
+        status.setText(Config.hasVideoApi(this) ? "正在调用你配置的视频接口…" : "正在生成…");
         new Thread(() -> {
             try {
-                LocalVideoGenerator.Result r = LocalVideoGenerator.generate(this, p,
-                        (percent, stage) -> runOnUiThread(() ->
-                                status.setText(stage + " · " + percent + "%")));
+                LocalVideoGenerator.Result r;
+                if (Config.hasVideoApi(this)) {
+                    try {
+                        RemoteVideoGenerator.Result rr = RemoteVideoGenerator.generate(this, p,
+                                (percent, stage) -> runOnUiThread(() ->
+                                        status.setText(stage + " · " + percent + "%")));
+                        r = new LocalVideoGenerator.Result();
+                        r.file = rr.file;
+                        r.note = rr.note;
+                    } catch (Throwable remote) {
+                        runOnUiThread(() -> status.setText("自定义接口失败，改用内置免费通道…"));
+                        r = LocalVideoGenerator.generate(this, p,
+                                (percent, stage) -> runOnUiThread(() ->
+                                        status.setText("内置兜底 · " + stage + " · " + percent + "%")));
+                        r.note = r.note + "（自定义接口失败：" + shortMsg(remote) + "）";
+                    }
+                } else {
+                    r = LocalVideoGenerator.generate(this, p,
+                            (percent, stage) -> runOnUiThread(() ->
+                                    status.setText(stage + " · " + percent + "%")));
+                }
+                final LocalVideoGenerator.Result done = r;
                 runOnUiThread(() -> {
                     busy = false;
                     generate.setEnabled(true);
                     generate.setAlpha(1f);
-                    status.setText("完成：" + r.note + "\n" + r.file.getAbsolutePath());
+                    status.setText("完成：" + done.note + "\n" + done.file.getAbsolutePath());
                     player.setVisibility(View.VISIBLE);
-                    player.setVideoPath(r.file.getAbsolutePath());
+                    player.setVideoPath(done.file.getAbsolutePath());
                     player.setOnPreparedListener(mp -> {
                         mp.setLooping(true);
                         player.start();
@@ -158,5 +179,11 @@ public class VideoActivity extends Activity {
                 });
             }
         }, "local-video").start();
+    }
+
+    private static String shortMsg(Throwable t) {
+        String m = t == null ? "" : t.getMessage();
+        if (m == null || m.trim().isEmpty()) m = t == null ? "未知错误" : t.getClass().getSimpleName();
+        return m.length() > 80 ? m.substring(0, 80) : m;
     }
 }

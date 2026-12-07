@@ -13,6 +13,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.shuochen.api.Models;
+import com.shuochen.util.AppLog;
 import com.shuochen.util.Config;
 import com.shuochen.util.TerminalManager;
 
@@ -2317,16 +2318,31 @@ public final class LocalTools {
         String drawPrompt = ImageGenUtil.cleanPrompt(prompt);
         imageProgress(5, "准备生成");
         try {
-            ImageGenUtil.Out out;
-            if (Config.hasImageEndpoint(c)) {
-                // 用户接入了自己的图片接口：只走用户接口，备用 Flux 不再抢答
-                if (!Config.isImageEnabled(c)) {
-                    return fail("生图已在设置里关闭。请到“设置 → 生图接口”重新打开后再试");
+            ImageGenUtil.Out out = null;
+            String localErr = null;
+            if (LocalDreamEngine.isReady(c)) {
+                try {
+                    out = LocalDreamEngine.generate(c, drawPrompt, ratio, LocalTools::imageProgress);
+                } catch (Throwable le) {
+                    localErr = le.getMessage() == null ? le.getClass().getSimpleName() : le.getMessage();
+                    AppLog.e("LocalDream", "本地生图失败，回退在线通道", le);
                 }
-                out = ImageGenUtil.generateCloud(c, drawPrompt, ratio, LocalTools::imageProgress);
-            } else {
-                // 只有用户完全没接入接口时，才使用免密钥 Flux 备用通道
-                out = ImageGenUtil.generateFree(c, drawPrompt, ratio, LocalTools::imageProgress);
+            }
+            if (out == null) {
+                if (Config.hasImageEndpoint(c)) {
+                    // 用户接入了自己的图片接口：只走用户接口，备用 Flux 不再抢答
+                    if (!Config.isImageEnabled(c)) {
+                        return fail("生图已在设置里关闭。请到“设置 → 生图接口”重新打开后再试");
+                    }
+                    out = ImageGenUtil.generateCloud(c, drawPrompt, ratio, LocalTools::imageProgress);
+                } else {
+                    // 只有用户完全没接入接口时，才使用免密钥 Flux 备用通道
+                    out = ImageGenUtil.generateFree(c, drawPrompt, ratio, LocalTools::imageProgress);
+                }
+                if (localErr != null) {
+                    out.note = (out.note == null ? "" : out.note + " · ")
+                            + "本地图片模型失败，已回退：" + localErr;
+                }
             }
             imageProgress(100, "生成完成");
             String model = Config.getImageDisplayName(c);

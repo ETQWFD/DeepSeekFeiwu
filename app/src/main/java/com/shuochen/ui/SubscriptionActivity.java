@@ -1,7 +1,6 @@
 package com.shuochen.ui;
 
 import android.app.Dialog;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -11,273 +10,335 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 
-import com.shuochen.R;
 import com.shuochen.util.Motion;
 
 /**
- * 账户与订阅页。
+ * 账户与订阅页：仿豆包订阅的深色套餐页。
  *
- * 当前版本只提供普通账户；白银 / 黄金 / 至尊为展示位，点击后统一弹出
- * iOS 风格“开发者未开启此功能”提示，不产生任何真实扣费。
+ * 当前版本没有接支付：套餐、价格、额度全部是展示值；点击“立即升级”只弹
+ * “无法完成购买”，不扣费、不改账户状态。协议勾选只作展示，不产生交易。
  */
 public class SubscriptionActivity extends AppCompatActivity {
+    private static final int BG = 0xFF0B0B0C;
+    private static final int CARD = 0xFF17171A;
+    private static final int CARD_SELECTED = 0xFF101B31;
+    private static final int LINE = 0xFF2A2A2E;
+    private static final int TEXT = 0xFFF5F5F7;
+    private static final int MUTED = 0xFF9CA3AF;
+    private static final int BLUE = 0xFF2E7CF6;
 
-    private int dp(int v) {
-        return Math.round(getResources().getDisplayMetrics().density * v);
+    private final String[] names = {"免费", "标准", "加强", "高级"};
+    private final String[] en = {"FREE", "STANDARD", "PLUS", "ULTIMATE"};
+    private final int[] monthPrice = {0, 68, 128, 298};
+    private final int[] yearPrice = {0, 688, 1288, 2988};
+    private final String[] quotas = {"0", "9,000", "20,000", "50,000"};
+
+    private int plan = 1;
+    private boolean annual = false;
+    private boolean agreed = false;
+
+    private LinearLayout tabRow;
+    private LinearLayout priceRow;
+    private LinearLayout benefits;
+    private TextView quotaValue;
+    private TextView quotaHint;
+    private TextView buy;
+    private TextView agreeDot;
+
+    private int dp(int v) { return Math.round(getResources().getDisplayMetrics().density * v); }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        setContentView(build());
+        render();
     }
 
-    @Override protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(buildView());
-    }
-
-    private View buildView() {
+    private View build() {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
-        sv.setBackgroundColor(ContextCompat.getColor(this, R.color.settings_bg));
+        sv.setBackgroundColor(BG);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(14), dp(20), dp(28));
-        sv.addView(root, new ViewGroup.LayoutParams(
+        root.setPadding(dp(18), dp(38), dp(18), dp(30));
+        sv.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, dp(8), 0, dp(8));
-        ImageButton back = new ImageButton(this);
-        back.setImageResource(R.drawable.ic_back);
-        back.setBackground(ContextCompat.getDrawable(this, R.drawable.icon_bg_solid));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = new TextView(this);
+        back.setText("‹");
+        back.setTextSize(30);
+        back.setTextColor(TEXT);
+        back.setGravity(Gravity.CENTER);
+        back.setPadding(dp(8), 0, dp(12), dp(4));
         back.setOnClickListener(v -> finish());
-        header.addView(back);
+        head.addView(back);
         TextView title = new TextView(this);
-        title.setText("账户与订阅");
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        title.setTextSize(17);
+        title.setText("deepseek_废物 订阅");
+        title.setTextSize(19);
         title.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.setMargins(dp(10), 0, 0, 0);
-        header.addView(title, tlp);
-        root.addView(header);
+        title.setTextColor(TEXT);
+        title.setGravity(Gravity.CENTER);
+        head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // 右侧留一个与返回键等宽的占位，保证标题真正居中
+        View spacer = new View(this);
+        head.addView(spacer, new LinearLayout.LayoutParams(dp(44), dp(1)));
+        root.addView(head);
 
-        TextView sub = new TextView(this);
-        sub.setText("当前为普通账户。订阅功能尚未开放，所有套餐仅作展示。");
-        sub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        sub.setTextSize(13);
-        sub.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+        tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(tabRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        priceRow = new LinearLayout(this);
+        priceRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(dp(2), dp(2), dp(2), dp(16));
-        root.addView(sub, slp);
+        plp.topMargin = dp(18);
+        root.addView(priceRow, plp);
 
-        // 当前账户卡
-        LinearLayout account = card();
-        LinearLayout accountRow = new LinearLayout(this);
-        accountRow.setOrientation(LinearLayout.HORIZONTAL);
-        accountRow.setGravity(Gravity.CENTER_VERTICAL);
-        accountRow.setPadding(dp(16), dp(16), dp(16), dp(16));
-        account.addView(accountRow);
+        benefits = new LinearLayout(this);
+        benefits.setOrientation(LinearLayout.VERTICAL);
+        benefits.setPadding(dp(18), dp(16), dp(18), dp(14));
+        benefits.setBackground(round(CARD, dp(22), LINE, dp(1)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(18);
+        root.addView(benefits, blp);
 
-        TextView avatar = new TextView(this);
-        avatar.setText("普");
-        avatar.setTextSize(18);
-        avatar.setTypeface(null, Typeface.BOLD);
-        avatar.setTextColor(Color.WHITE);
-        avatar.setGravity(Gravity.CENTER);
-        GradientDrawable avatarBg = new GradientDrawable();
-        avatarBg.setShape(GradientDrawable.OVAL);
-        avatarBg.setColor(ContextCompat.getColor(this, R.color.primary));
-        avatar.setBackground(avatarBg);
-        accountRow.addView(avatar, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        buy = new TextView(this);
+        buy.setText("立即升级");
+        buy.setTextSize(17);
+        buy.setTypeface(null, Typeface.BOLD);
+        buy.setTextColor(Color.WHITE);
+        buy.setGravity(Gravity.CENTER);
+        buy.setBackground(round(BLUE, dp(28), 0, 0));
+        buy.setOnClickListener(v -> showIosUnavailable());
+        LinearLayout.LayoutParams buyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        buyLp.topMargin = dp(22);
+        root.addView(buy, buyLp);
 
-        LinearLayout accountText = new LinearLayout(this);
-        accountText.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout agree = new LinearLayout(this);
+        agree.setOrientation(LinearLayout.HORIZONTAL);
+        agree.setGravity(Gravity.TOP);
+        agree.setPadding(dp(2), dp(14), dp(2), 0);
+        agreeDot = new TextView(this);
+        agreeDot.setText("✓");
+        agreeDot.setTextSize(12);
+        agreeDot.setGravity(Gravity.CENTER);
+        agreeDot.setTextColor(Color.TRANSPARENT);
+        agreeDot.setBackground(round(0x00000000, dp(11), 0xFF4B5563, dp(1)));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        dlp.topMargin = dp(1);
+        agree.addView(agreeDot, dlp);
+        TextView agreeText = new TextView(this);
+        agreeText.setText("已阅读并同意《付费服务协议》《自动续费规则》《扣款授权协议》");
+        agreeText.setTextSize(12);
+        agreeText.setTextColor(MUTED);
+        agreeText.setLineSpacing(dp(3), 1f);
         LinearLayout.LayoutParams atlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        atlp.setMargins(dp(12), 0, 0, 0);
-        accountRow.addView(accountText, atlp);
-        TextView accountName = new TextView(this);
-        accountName.setText("普通账户");
-        accountName.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        accountName.setTextSize(16);
-        accountName.setTypeface(null, Typeface.BOLD);
-        accountText.addView(accountName);
-        TextView accountDesc = new TextView(this);
-        accountDesc.setText("默认账户 · 基础对话与工具");
-        accountDesc.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        accountDesc.setTextSize(12);
-        accountDesc.setPadding(0, dp(3), 0, 0);
-        accountText.addView(accountDesc);
-
-        TextView badge = new TextView(this);
-        badge.setText("当前");
-        badge.setTextSize(12);
-        badge.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(20));
-        badgeBg.setColor(ContextCompat.getColor(this, R.color.settings_bg));
-        badge.setBackground(badgeBg);
-        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
-        accountRow.addView(badge);
-
-        root.addView(account, cardLp(14));
-
-        addSectionTitle(root, "选择套餐");
-        addPlan(root, "白银", "SILVER", "¥9.9 / 月", "¥99 / 年",
-                "基础云端同步 · 标准生图额度");
-        addPlan(root, "黄金", "GOLD", "¥19.9 / 月", "¥199 / 年",
-                "更高额度 · 优先通道 · 高清生图");
-        addPlan(root, "至尊 · 顶级", "ULTIMATE", "终身 ¥399", null,
-                "终身使用 · 全部功能 · 最高优先级");
+        atlp.leftMargin = dp(8);
+        agree.addView(agreeText, atlp);
+        View.OnClickListener toggle = v -> {
+            agreed = !agreed;
+            agreeDot.setTextColor(agreed ? Color.WHITE : Color.TRANSPARENT);
+            agreeDot.setBackground(round(agreed ? BLUE : 0x00000000, dp(11),
+                    agreed ? BLUE : 0xFF4B5563, dp(1)));
+        };
+        agreeDot.setOnClickListener(toggle);
+        agreeText.setOnClickListener(toggle);
+        root.addView(agree);
 
         TextView note = new TextView(this);
-        note.setText("说明：当前版本未接入支付，点击任意套餐只会提示“开发者未开启此功能”。不会扣费，也不会改变账户状态。");
-        note.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        note.setTextSize(12);
-        note.setLineSpacing(dp(4), 1f);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nlp.setMargins(dp(4), dp(16), dp(4), 0);
-        root.addView(note, nlp);
-
-        com.shuochen.util.TopScrim.apply(this, sv);
+        note.setText("点击“立即升级”只会提示开发者未开启此功能，不会发起支付、不会扣费，也不会改变当前普通账户。");
+        note.setTextSize(11);
+        note.setTextColor(0xFF6B7280);
+        note.setLineSpacing(dp(3), 1f);
+        note.setPadding(dp(2), dp(12), dp(2), 0);
+        root.addView(note);
         return sv;
     }
 
-    private void addSectionTitle(LinearLayout root, String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        tv.setTextSize(15);
-        tv.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), dp(6), dp(4), dp(10));
-        root.addView(tv, lp);
+    private void render() {
+        renderTabs();
+        renderPrices();
+        renderBenefits();
     }
 
-    private void addPlan(LinearLayout root, String name, String en, String price1,
-                         String price2, String desc) {
-        LinearLayout c = card();
+    private void renderTabs() {
+        tabRow.removeAllViews();
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView t = new TextView(this);
+            t.setText(names[i]);
+            t.setTextSize(14);
+            t.setTypeface(null, idx == plan ? Typeface.BOLD : Typeface.NORMAL);
+            t.setGravity(Gravity.CENTER);
+            t.setTextColor(idx == plan ? 0xFF7CB3FF : MUTED);
+            t.setBackground(round(idx == plan ? 0xFF182337 : CARD, dp(26),
+                    idx == plan ? BLUE : 0x00000000, idx == plan ? dp(1) : 0));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            if (i > 0) lp.leftMargin = dp(4);
+            t.setOnClickListener(v -> {
+                plan = idx;
+                if (plan == 0) annual = false;
+                render();
+            });
+            tabRow.addView(t, lp);
+        }
+    }
+
+    private void renderPrices() {
+        priceRow.removeAllViews();
+        if (plan == 0) {
+            priceRow.addView(priceCard("永久免费", "¥0", true, false), weight());
+            return;
+        }
+        priceRow.addView(priceCard("连续包月", "¥ " + monthPrice[plan], !annual, false), weight());
+        LinearLayout.LayoutParams gap = weight();
+        gap.leftMargin = dp(10);
+        priceRow.addView(priceCard("连续包年", "¥ " + yearPrice[plan], annual, true), gap);
+    }
+
+    private View priceCard(String label, String price, boolean selected, boolean year) {
+        LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(16), dp(16), dp(14));
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
+        c.setBackground(round(selected ? CARD_SELECTED : CARD, dp(20),
+                selected ? BLUE : 0x00000000, selected ? dp(2) : 0));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dot = new TextView(this);
+        dot.setText(selected ? "✓" : "");
+        dot.setTextSize(11);
+        dot.setGravity(Gravity.CENTER);
+        dot.setTextColor(selected ? Color.WHITE : 0xFF6B7280);
+        dot.setBackground(round(selected ? BLUE : 0x00000000, dp(10),
+                selected ? BLUE : 0xFF4B5563, dp(1)));
+        top.addView(dot, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView l = new TextView(this);
+        l.setText(label);
+        l.setTextSize(14);
+        l.setTextColor(selected ? 0xFFE8F1FF : MUTED);
+        l.setPadding(dp(8), 0, 0, 0);
+        top.addView(l);
         c.addView(top);
 
-        TextView title = new TextView(this);
-        title.setText(name);
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        title.setTextSize(17);
-        title.setTypeface(null, Typeface.BOLD);
-        top.addView(title);
-
-        TextView tag = new TextView(this);
-        tag.setText(en);
-        tag.setTextSize(10);
-        tag.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        GradientDrawable tagBg = new GradientDrawable();
-        tagBg.setCornerRadius(dp(20));
-        tagBg.setColor(ContextCompat.getColor(this, R.color.settings_bg));
-        tag.setBackground(tagBg);
-        tag.setPadding(dp(8), dp(3), dp(8), dp(3));
-        LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tagLp.setMargins(dp(8), 0, 0, 0);
-        top.addView(tag, tagLp);
-
-        TextView descTv = new TextView(this);
-        descTv.setText(desc);
-        descTv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        descTv.setTextSize(12);
-        descTv.setPadding(0, dp(6), 0, dp(12));
-        c.addView(descTv);
-
-        LinearLayout prices = new LinearLayout(this);
-        prices.setOrientation(LinearLayout.HORIZONTAL);
-        c.addView(prices);
-
-        if (price2 == null) {
-            prices.addView(pricePill(price1, true), weightLp());
-        } else {
-            prices.addView(pricePill(price1, false), weightLp());
-            LinearLayout.LayoutParams gap = weightLp();
-            gap.setMargins(dp(8), 0, 0, 0);
-            prices.addView(pricePill(price2, true), gap);
+        TextView p = new TextView(this);
+        p.setText(price);
+        p.setTextSize(27);
+        p.setTypeface(null, Typeface.BOLD);
+        p.setTextColor(selected ? 0xFF7CB3FF : TEXT);
+        p.setPadding(0, dp(14), 0, 0);
+        c.addView(p);
+        if (year) {
+            TextView y = new TextView(this);
+            y.setText("约 ¥" + Math.round(yearPrice[plan] / 12f) + " / 月");
+            y.setTextSize(11);
+            y.setTextColor(MUTED);
+            y.setPadding(0, dp(2), 0, 0);
+            c.addView(y);
         }
-
-        TextView action = new TextView(this);
-        action.setText("选择套餐");
-        action.setTextSize(14);
-        action.setTypeface(null, Typeface.BOLD);
-        action.setTextColor(Color.WHITE);
-        action.setGravity(Gravity.CENTER);
-        GradientDrawable actionBg = new GradientDrawable();
-        actionBg.setCornerRadius(dp(22));
-        actionBg.setColor(ContextCompat.getColor(this, R.color.primary));
-        action.setBackground(actionBg);
-        action.setPadding(0, dp(11), 0, dp(11));
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = dp(12);
-        action.setOnClickListener(v -> showIosUnavailable());
-        c.addView(action, alp);
-
-        root.addView(c, cardLp(12));
-    }
-
-    private TextView pricePill(String text, boolean selected) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(13);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
-        tv.setTextColor(ContextCompat.getColor(this,
-                selected ? R.color.text_primary : R.color.text_secondary));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(12));
-        bg.setColor(ContextCompat.getColor(this, R.color.settings_bg));
-        if (selected) bg.setStroke(dp(1), ContextCompat.getColor(this, R.color.text_primary));
-        tv.setBackground(bg);
-        tv.setPadding(dp(8), dp(9), dp(8), dp(9));
-        return tv;
-    }
-
-    private LinearLayout.LayoutParams weightLp() {
-        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    }
-
-    private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
-        bg.setColor(ContextCompat.getColor(this, R.color.settings_card));
-        c.setBackground(bg);
+        c.setOnClickListener(v -> { annual = year; renderPrices(); });
         return c;
     }
 
-    private LinearLayout.LayoutParams cardLp(int bottom) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(bottom);
-        return lp;
+    private void renderBenefits() {
+        benefits.removeAllViews();
+        TextView head = new TextView(this);
+        head.setText("包含免费套餐的全部权益，以及每月");
+        head.setTextSize(13);
+        head.setTextColor(0xFFD1D5DB);
+        benefits.addView(head);
+
+        LinearLayout quota = new LinearLayout(this);
+        quota.setOrientation(LinearLayout.HORIZONTAL);
+        quota.setGravity(Gravity.BOTTOM);
+        quota.setPadding(0, dp(4), 0, 0);
+        quotaValue = new TextView(this);
+        quotaValue.setText(quotas[plan]);
+        quotaValue.setTextSize(30);
+        quotaValue.setTypeface(null, Typeface.BOLD);
+        quotaValue.setTextColor(0xFF7CB3FF);
+        quota.addView(quotaValue);
+        TextView qh = new TextView(this);
+        qh.setText(" 额度");
+        qh.setTextSize(14);
+        qh.setTextColor(TEXT);
+        qh.setPadding(0, 0, 0, dp(5));
+        quota.addView(qh);
+        benefits.addView(quota);
+
+        View line = new View(this);
+        line.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        llp.topMargin = dp(14);
+        llp.bottomMargin = dp(8);
+        benefits.addView(line, llp);
+
+        String[][] rows = {
+                {"高峰期优先使用", "✓"},
+                {"更高的 AI 响应优先级", "✓"},
+                {"内置 AI 升级到 Pro 通道", "✓"},
+                {"可配置更多定时任务", "✓"},
+                {"云端同步与多端历史", "✓"},
+                {"图片生成优先高清通道", plan >= 2 ? "✓" : "—"},
+                {"视频生成延长到 30 秒", plan >= 2 ? "✓" : "—"},
+                {"本地模型/图片模型优先下载", plan >= 3 ? "✓" : "—"}
+        };
+        for (String[] r : rows) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(5), 0, dp(5));
+            TextView mark = new TextView(this);
+            boolean yes = "✓".equals(r[1]);
+            mark.setText(yes ? "✓" : "—");
+            mark.setTextSize(13);
+            mark.setTypeface(null, Typeface.BOLD);
+            mark.setTextColor(yes ? 0xFF7CB3FF : 0xFF4B5563);
+            mark.setGravity(Gravity.CENTER);
+            row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(20)));
+            TextView tx = new TextView(this);
+            tx.setText(r[0]);
+            tx.setTextSize(13);
+            tx.setTextColor(yes ? TEXT : 0xFF6B7280);
+            tx.setPadding(dp(8), 0, 0, 0);
+            row.addView(tx);
+            benefits.addView(row);
+        }
     }
 
-    /** iOS 风格未开放提示：窄卡片、圆角、细分隔线、单一蓝色按钮 */
+    private LinearLayout.LayoutParams weight() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    private GradientDrawable round(int color, int radius, int stroke, int strokeW) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        if (strokeW > 0) d.setStroke(strokeW, stroke);
+        return d;
+    }
+
+    /** iOS 风格未开放提示：不扣费，只说明当前版本未接支付。 */
     private void showIosUnavailable() {
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -285,23 +346,20 @@ public class SubscriptionActivity extends AppCompatActivity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(22));
-        bg.setColor(Color.WHITE);
-        box.setBackground(bg);
+        box.setBackground(round(Color.WHITE, dp(22), 0, 0));
         box.setPadding(dp(22), dp(22), dp(22), 0);
 
         TextView title = new TextView(this);
         title.setText("无法完成购买");
-        title.setTextColor(Color.parseColor("#111111"));
+        title.setTextColor(0xFF111111);
         title.setTextSize(17);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         box.addView(title);
 
         TextView msg = new TextView(this);
-        msg.setText("开发者未开启此功能，只能使用普通账户。");
-        msg.setTextColor(Color.parseColor("#6B7280"));
+        msg.setText("当前版本未接支付，套餐只作展示。开发者未开启此功能，不会扣费，账户仍是普通账户。");
+        msg.setTextColor(0xFF6B7280);
         msg.setTextSize(14);
         msg.setGravity(Gravity.CENTER);
         msg.setLineSpacing(dp(4), 1f);
@@ -311,13 +369,13 @@ public class SubscriptionActivity extends AppCompatActivity {
         box.addView(msg, mlp);
 
         View divider = new View(this);
-        divider.setBackgroundColor(Color.parseColor("#E5E7EB"));
+        divider.setBackgroundColor(0xFFE5E7EB);
         box.addView(divider, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(getResources().getDisplayMetrics().density * 0.6f))));
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
         TextView ok = new TextView(this);
         ok.setText("好");
-        ok.setTextColor(Color.parseColor("#007AFF"));
+        ok.setTextColor(0xFF007AFF);
         ok.setTextSize(17);
         ok.setGravity(Gravity.CENTER);
         ok.setPadding(0, dp(13), 0, dp(13));
@@ -330,8 +388,7 @@ public class SubscriptionActivity extends AppCompatActivity {
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int width = Math.min(dp(300),
-                    Math.round(getResources().getDisplayMetrics().widthPixels * 0.82f));
+            int width = Math.min(dp(320), Math.round(getResources().getDisplayMetrics().widthPixels * 0.84f));
             w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
         }

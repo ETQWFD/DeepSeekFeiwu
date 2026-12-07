@@ -19,6 +19,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.animation.LinearInterpolator;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -83,8 +84,10 @@ public class LoginActivity extends AppCompatActivity {
         sv.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        BrandMarkView mark = new BrandMarkView(this);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(86), dp(86));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.brand_whale);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(92), dp(92));
         mlp.topMargin = dp(34);
         root.addView(mark, mlp);
 
@@ -197,7 +200,9 @@ public class LoginActivity extends AppCompatActivity {
                             if (seq == loginSeq) updateProgressTitle(isNew ? "注册中" : "登录中");
                         }));
                 if (seq != loginSeq) return;
-                sendBroadcast(new Intent("com.shuochen.CLOUD_RELOADED"));
+                Intent reloaded = new Intent("com.shuochen.CLOUD_RELOADED");
+                reloaded.setPackage(getPackageName());
+                sendBroadcast(reloaded);
                 runOnUiThread(() -> {
                     if (seq != loginSeq) return;
                     dismissProgress();
@@ -306,50 +311,6 @@ public class LoginActivity extends AppCompatActivity {
     @Override protected void onDestroy() {
         dismissProgress();
         super.onDestroy();
-    }
-
-    /** 与桌面图标一致的鲸鱼品牌标记（不沿用参考项目的原子图标）。 */
-    static class BrandMarkView extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        BrandMarkView(android.content.Context c) { super(c); }
-
-        @Override protected void onDraw(Canvas c) {
-            super.onDraw(c);
-            float w = getWidth(), h = getHeight();
-            p.setColor(0xFF111111);
-            p.setStyle(Paint.Style.FILL);
-            // 身体
-            RectF body = new RectF(w * 0.12f, h * 0.30f, w * 0.76f, h * 0.72f);
-            c.drawOval(body, p);
-            // 尾巴
-            Path tail = new Path();
-            tail.moveTo(w * 0.70f, h * 0.50f);
-            tail.lineTo(w * 0.94f, h * 0.26f);
-            tail.lineTo(w * 0.88f, h * 0.52f);
-            tail.lineTo(w * 0.94f, h * 0.74f);
-            tail.close();
-            c.drawPath(tail, p);
-            // 背鳍
-            Path fin = new Path();
-            fin.moveTo(w * 0.42f, h * 0.33f);
-            fin.lineTo(w * 0.52f, h * 0.16f);
-            fin.lineTo(w * 0.61f, h * 0.34f);
-            fin.close();
-            c.drawPath(fin, p);
-            // 眼睛与腹部留白
-            p.setColor(0xFFFFFFFF);
-            c.drawCircle(w * 0.30f, h * 0.48f, w * 0.045f, p);
-            p.setColor(0xFF111111);
-            c.drawCircle(w * 0.305f, h * 0.48f, w * 0.020f, p);
-            Path belly = new Path();
-            belly.moveTo(w * 0.17f, h * 0.58f);
-            belly.quadTo(w * 0.42f, h * 0.82f, w * 0.66f, h * 0.58f);
-            belly.quadTo(w * 0.42f, h * 0.68f, w * 0.17f, h * 0.58f);
-            belly.close();
-            p.setColor(0xFFFFFFFF);
-            c.drawPath(belly, p);
-        }
     }
 
     /** Windows 11 风格的蓝色圆环：缺口弧匀速旋转。 */

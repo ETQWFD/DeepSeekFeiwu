@@ -1,6 +1,6 @@
 {
-  "version": "5.22",
-  "tag": "v5.22",
-  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.22/deepseek_feiwu_V5.22.apk",
-  "notes": "登录页重做：iOS 弹窗 + 蓝色圆环，老账号登录中、新账号注册中；55 秒总超时。修复云端大文件恢复、换机历史/图片/头像、用户消息即时同步、侧栏置顶/时间分组、点两次进会话、代码块复制、底部“+”附件弹窗、7z/rar/Office/PDF/EPUB 文件、终端 UTF-8、语音音调/沙哑、QQ 机器人断开、更新弹窗滚动。新增视频生成与模型市场。"
+  "version": "5.24",
+  "tag": "v5.24",
+  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.24/deepseek_feiwu_V5.24.apk",
+  "notes": "全量鲸鱼图标；登录页/官网图标同步；订阅深色套餐页（支付未接，点击升级弹无法购买）；模型市场新增 Local Dream SD1.5 本地图片模型，下载应用后离线出图；文字模型继续 GGUF；修复本地模型完整性校验和订阅按钮死路。"
 }

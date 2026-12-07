@@ -103,6 +103,9 @@ public class MoreFeaturesActivity extends AppCompatActivity {
                 T.get(ctx, "settings_mcp_val"), McpListActivity.class);
         qqValView = card(root, "ic_qqbot", T.get(ctx, "settings_qqbot"), qqbotValue(), QqBotActivity.class);
         voiceValView = card(root, "ic_voice", T.get(ctx, "settings_voice"), voiceValue(), VoiceActivity.class);
+        card(root, "ic_voice", "声音样本 / 自定义声音",
+                Config.getVoiceSamplePath(ctx).isEmpty() ? "录制或导入 · 本机不上传" : "已添加 · 可估算音调",
+                VoiceSampleActivity.class);
         card(root, "ic_schedule", T.get(ctx, "settings_schedule"),
                 T.get(ctx, "settings_schedule_val"), SchedulerActivity.class);
         card(root, "ic_tools", T.get(ctx, "settings_tools"),

@@ -376,6 +376,33 @@ public final class Config {
         return "deepseek_废物 画图";
     }
 
+    // ---- 用户自填：视频生成接口（可选；未配置走内置免费兜底） ----
+    public static String getVideoApiUrl(Context c) {
+        return sp(c).getString("video_api_url", "").trim();
+    }
+    public static void setVideoApiUrl(Context c, String v) {
+        sp(c).edit().putString("video_api_url", v == null ? "" : v.trim()).apply();
+    }
+    public static String getVideoApiKey(Context c) {
+        return sp(c).getString("video_api_key", "").trim();
+    }
+    public static void setVideoApiKey(Context c, String v) {
+        sp(c).edit().putString("video_api_key", v == null ? "" : v.trim()).apply();
+    }
+    public static String getVideoApiModel(Context c) {
+        String v = sp(c).getString("video_api_model", "").trim();
+        return v.isEmpty() ? "video-1" : v;
+    }
+    public static String getVideoApiModelRaw(Context c) {
+        return sp(c).getString("video_api_model", "").trim();
+    }
+    public static void setVideoApiModel(Context c, String v) {
+        sp(c).edit().putString("video_api_model", v == null ? "" : v.trim()).apply();
+    }
+    public static boolean hasVideoApi(Context c) {
+        return !getVideoApiUrl(c).isEmpty();
+    }
+
     /** 用户明确配置了接口后又关掉生图开关，才算禁用；未配置时默认可用免密钥真实生图 */
     public static boolean isImageBlocked(Context c) {
         return !isImageEnabled(c);
@@ -681,6 +708,18 @@ public final class Config {
     public static void setVoiceHoarse(Context c, int v) {
         sp(c).edit().putInt("voice_hoarse", Math.max(0, Math.min(100, v))).apply();
     }
+    public static String getVoiceSamplePath(Context c) {
+        return sp(c).getString("voice_sample_path", "");
+    }
+    public static void setVoiceSamplePath(Context c, String v) {
+        sp(c).edit().putString("voice_sample_path", v == null ? "" : v).apply();
+    }
+    public static String getVoiceSampleName(Context c) {
+        return sp(c).getString("voice_sample_name", "");
+    }
+    public static void setVoiceSampleName(Context c, String v) {
+        sp(c).edit().putString("voice_sample_name", v == null ? "" : v).apply();
+    }
 
     // ==================== 通知设置 ====================
 
@@ -825,6 +864,41 @@ public final class Config {
         String p = getLocalModelPath(c);
         if (p.isEmpty()) return false;
         return new java.io.File(p).isFile();
+    }
+
+    // ==================== 本地图片模型（Local Dream / SD1.5 MNN） ====================
+
+    /** 已应用的本地图片模型目录（含 tokenizer.json / *.mnn / *.bin） */
+    public static String getLocalImageModelDir(Context c) {
+        return sp(c).getString("local_image_model_dir", "").trim();
+    }
+
+    public static void setLocalImageModelDir(Context c, String v) {
+        sp(c).edit().putString("local_image_model_dir", v == null ? "" : v.trim()).apply();
+    }
+
+    public static String getLocalImageModelName(Context c) {
+        return sp(c).getString("local_image_model_name", "").trim();
+    }
+
+    public static void setLocalImageModelName(Context c, String v) {
+        sp(c).edit().putString("local_image_model_name", v == null ? "" : v.trim()).apply();
+    }
+
+    /** 是否当前真正走本地图片模型（目录存在且关键文件齐全） */
+    public static boolean isLocalImageMode(Context c) {
+        String p = getLocalImageModelDir(c);
+        if (p.isEmpty()) return false;
+        java.io.File d = new java.io.File(p);
+        if (!d.isDirectory()) return false;
+        String[] need = {"tokenizer.json", "clip_v2.mnn", "unet.mnn", "vae_decoder.mnn",
+                "vae_encoder.mnn", "pos_emb.bin", "token_emb.bin",
+                "clip_v2.mnn.weight", "unet.mnn.weight", "vae_decoder.mnn.weight", "vae_encoder.mnn.weight"};
+        for (String n : need) {
+            java.io.File f = new java.io.File(d, n);
+            if (!f.isFile() || f.length() < 1024) return false;
+        }
+        return true;
     }
 
     // ==================== 深度思考 ====================

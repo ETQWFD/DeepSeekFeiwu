@@ -5,4 +5,8 @@ Copyright (c) 2026 deepseek废物团队 / ETC
 Copyright (c) 2026 StRYINL
 https://github.com/serjxfxuudnp/StRCode
 
-本项目与 StRCode 均以 MIT License 发布，详见 LICENSE 与 LICENSE-StRCode。
+本地图片生图使用 Local Dream 的 libstable_diffusion_core.so（SD1.5 MNN）：
+Copyright (c) 2026 ET (Meizhou, Guangdong, China)
+MIT License
+
+本项目与 StRCode、Local Dream 均以 MIT License 发布，详见 LICENSE、LICENSE-StRCode 与 LICENSE-LocalDream。

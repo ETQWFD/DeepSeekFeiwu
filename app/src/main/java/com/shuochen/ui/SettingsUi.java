@@ -195,6 +195,8 @@ public class SettingsUi {
                 this::showLanguageDialog);
         clickableCard(root, "ic_notification", T.get(host, "settings_notification"),
                 T.get(host, "settings_notification_val"), () -> nav(NotificationActivity.class));
+        clickableCard(root, "ic_location", "权限中心",
+                "相机 / 相册 / 通知 / 定位 / 日志", () -> nav(PermissionCenterActivity.class));
         if (PlazaStore.isSkillEnabled(host, "screen-reader")) {
             clickableCard(root, "ai_eye", T.get(host, "settings_phone_control"),
                     phoneControlValue(), this::openAccessibilitySettings);
@@ -210,9 +212,18 @@ public class SettingsUi {
         clickableCard(root, "ic_image_btn", T.get(host, "settings_image_api"),
                 imageValue(), this::showImageDialog);
         clickableCard(root, "ic_image_btn", "视频生成",
-                "内置免费通道 + 本地编码", () -> nav(VideoActivity.class));
+                Config.hasVideoApi(host) ? "自定义接口优先 · 失败自动兜底" : "内置免费通道 + 本地编码",
+                () -> nav(VideoActivity.class));
+        clickableCard(root, "ic_image_btn", "视频接口（可选）",
+                Config.hasVideoApi(host) ? "已配置，优先使用" : "未配置，使用内置免费兜底",
+                this::showVideoDialog);
         clickableCard(root, "ic_pts", "模型市场",
-                "≤1GB 精简 GGUF · 魔搭/HF", () -> nav(ModelMarketActivity.class));
+                "文字 GGUF + 本地图片模型", () -> nav(ModelMarketActivity.class));
+        clickableCard(root, "ic_image_btn", "本地图片模型",
+                Config.isLocalImageMode(host)
+                        ? (Config.getLocalImageModelName(host).isEmpty() ? "Local Dream SD1.5" : Config.getLocalImageModelName(host))
+                        : "未应用 · Local Dream 格式",
+                () -> nav(ModelMarketActivity.class));
         clickableCard(root, "ic_location", T.get(host, "settings_amap_key"),
                 amapValue(), this::showAmapKeyDialog);
         clickableCard(root, "ic_location", T.get(host, "settings_default_city"),
@@ -1685,6 +1696,55 @@ public class SettingsUi {
     }
 
     // ==================== 生图接口 ====================
+
+
+    private void showVideoDialog() {
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        box.addView(formLabel("视频接口地址（完整 POST 地址）"));
+        EditText url = styledInput();
+        url.setHint("例如 https://你的域名/v1/videos/generations");
+        url.setText(Config.getVideoApiUrl(host));
+        box.addView(url);
+
+        box.addView(formLabel("API Key（可留空）"));
+        EditText key = styledInput();
+        key.setHint("Bearer Token；也可直接把 token 写在 URL 里");
+        key.setText(Config.getVideoApiKey(host));
+        box.addView(key);
+
+        box.addView(formLabel("模型名"));
+        EditText model = styledInput();
+        model.setHint("例如 video-1 / sora-2 / veo-3");
+        model.setText(Config.getVideoApiModelRaw(host));
+        box.addView(model);
+
+        TextView tip = new TextView(host);
+        tip.setText("软件会 POST {model,prompt,duration,size,width,height}。兼容直接返回视频地址、返回 task_id 后轮询、直接返回 MP4、base64 视频。接口失败会自动回退内置免费通道，不会卡住。");
+        tip.setTextSize(11);
+        tip.setTextColor(ContextCompat.getColor(host, R.color.text_secondary));
+        tip.setLineSpacing(dp(3), 1f);
+        tip.setPadding(dp(2), dp(8), dp(2), dp(2));
+        box.addView(tip);
+
+        ScrollView sv = new ScrollView(host);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(box);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) (host.getResources().getDisplayMetrics().heightPixels * 0.48f)));
+
+        com.shuochen.util.AppDialog.form(host, "视频接口（可选）", null, sv, "取消", "保存", false, d -> {
+            Config.setVideoApiUrl(host, url.getText().toString());
+            Config.setVideoApiKey(host, key.getText().toString());
+            Config.setVideoApiModel(host, model.getText().toString());
+            ToastUtil.show(host, Config.hasVideoApi(host)
+                    ? "已保存：视频生成优先走你的接口"
+                    : "已清空：使用内置免费视频兜底");
+            return true;
+        });
+    }
 
     private void showImageDialog() {
         LinearLayout box = new LinearLayout(host);
