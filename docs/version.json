@@ -1,6 +1,6 @@
 {
-  "version": "5.26",
-  "tag": "v5.26",
-  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.26/deepseek_feiwu_V5.26.apk",
-  "notes": "V5.26：公共聊天/公共图片广场移到侧栏“插件市场”下方的独立入口；模型市场新增长按已下载模型删除（iOS 确认弹窗）；本地生图按设备内存、核心数、32/64 位自动选择 256/320/384/512 档位，兼容天玑/骁龙/荣耀等高低配；修复社区入口与模型管理问题。"
+  "version": "5.27",
+  "tag": "v5.27",
+  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.27/deepseek_feiwu_V5.27.apk",
+  "notes": "V5.27：设置页只保留一个模型市场入口，模型市场与设置图标、明暗主题统一；图片广场只允许发布 AI 生成图片；订阅协议支持真实勾选与三类协议正文，未勾选会先拦截，勾选后才提示开发者未开放；群主账号完成迁移，仅群主可见聊天设置并管理管理员/禁言；公共聊天设置改为微信群式成员与权限页；修复图片发布 HTTP 400。"
 }
