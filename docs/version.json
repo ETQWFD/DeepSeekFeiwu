@@ -1,6 +1,6 @@
 {
-  "version": "5.27",
-  "tag": "v5.27",
-  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.27/deepseek_feiwu_V5.27.apk",
-  "notes": "V5.27：设置页只保留一个模型市场入口，模型市场与设置图标、明暗主题统一；图片广场只允许发布 AI 生成图片；订阅协议支持真实勾选与三类协议正文，未勾选会先拦截，勾选后才提示开发者未开放；群主账号完成迁移，仅群主可见聊天设置并管理管理员/禁言；公共聊天设置改为微信群式成员与权限页；修复图片发布 HTTP 400。"
+  "version": "5.28",
+  "tag": "v5.28",
+  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.28/deepseek_feiwu_V5.28.apk",
+  "notes": "V5.28：退出登录/注销移到设置最底部；修复视频接口、高德地图、默认城市空白图标；模型市场主题与图标修正；模型下载新增多镜像并发测速，自动选择最快节点；数据管理页统计改为后台扫描，打开不再卡顿；继续保留 V5.27 的订阅协议、图片广场仅 AI 图、群主权限与发布 400 修复。"
 }
