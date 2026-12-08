@@ -1,6 +1,6 @@
 {
-  "version": "5.28",
-  "tag": "v5.28",
-  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.28/deepseek_feiwu_V5.28.apk",
-  "notes": "V5.28：退出登录/注销移到设置最底部；修复视频接口、高德地图、默认城市空白图标；模型市场主题与图标修正；模型下载新增多镜像并发测速，自动选择最快节点；数据管理页统计改为后台扫描，打开不再卡顿；继续保留 V5.27 的订阅协议、图片广场仅 AI 图、群主权限与发布 400 修复。"
+  "version": "5.29",
+  "tag": "v5.29",
+  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.29/deepseek_feiwu_V5.29.apk",
+  "notes": "V5.29：公共聊天按微信式重做——自己的消息靠右、他人靠左，连续消息合并昵称，增加时间/日期分隔、表情放大、图片与语音气泡、消息长按复制/撤回；新增 4 秒自动轮询、新消息提示和滚动位置保持；顶部 ⋯ 菜单可看群成员、规则、图片广场与聊天设置；修复语音播放空指针和撤回逻辑；保留 V5.28 全部修复。"
 }
