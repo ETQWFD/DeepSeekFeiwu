@@ -1,6 +1,6 @@
 {
-  "version": "5.24",
-  "tag": "v5.24",
-  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.24/deepseek_feiwu_V5.24.apk",
-  "notes": "全量鲸鱼图标；登录页/官网图标同步；订阅深色套餐页（支付未接，点击升级弹无法购买）；模型市场新增 Local Dream SD1.5 本地图片模型，下载应用后离线出图；文字模型继续 GGUF；修复本地模型完整性校验和订阅按钮死路。"
+  "version": "5.25",
+  "tag": "v5.25",
+  "apk": "https://github.com/ETQWFD/DeepSeekFeiwu/releases/download/v5.25/deepseek_feiwu_V5.25.apk",
+  "notes": "公共聊天与公共图片广场上线：插件市场下方新增双入口；文字≤500字、60秒语音、图片、群主/管理员标签与群设置、禁言、色图与脏话自动撤回处罚；AI 图片可发布到广场，支持关注作者、已关注筛选、点赞收藏评论转发与发布进度；AI 聊天支持视频自动抽帧观看；重复邮箱注册弹出 iOS 风格提示；官网继续使用少年纵马诗酒天涯行楷字体，全量鲸鱼图标。"
 }
