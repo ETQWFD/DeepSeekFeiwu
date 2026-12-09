@@ -12,7 +12,9 @@ Android AI 工作台：对话、真实生图、视频、终端、插件、公共
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
 
-## V5.30 修复
+## V5.31 新图标 / V5.30 修复
+
+- 品牌图标：换用全新 QISAI 图标，应用启动器、圆形图标、登录页、侧栏、启动图、关于页、官网 header、favicon、apple-touch-icon 全部替换。
 
 - 数据管理：概览延迟到首帧后后台扫描；会话消息数改为一条 GROUP BY 查询；文件递归增加数量上限并跳过 `.git` / `node_modules`，解决打开黑屏、22 秒卡顿。
 - 模型市场：卡片延迟到页面显示后构建，避免进入页面 8 秒无响应；本地模型加载线程降为后台优先级。
