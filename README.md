@@ -1,16 +1,23 @@
-# QISAI V5.37
+# QISAI V5.38
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.37` / versionCode `43`
-- 最新 APK：`QISAI_V5.37.apk`（198,377,253 字节，约 189 MB）
+- versionName：`QISAI_V5.38` / versionCode `44`
+- 最新 APK：`QISAI_V5.38.apk`（198,373,841 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.38 身份 / 图标 / 菜单 / 后台下载
+
+- 身份：不再把用户账号名注入系统提示词；明确唯一产品名是 QISAI，历史账号名、旧对话、记忆、模型名中的 DeepSeek 旧词都不允许用于自称。
+- 图标：侧栏品牌位固定使用新 QISAI 应用图标；模型市场未知模型默认图标也改为 QISAI，不再空白。
+- 菜单：消息长按改成 QISAI 圆角卡片，复制/引用/朗读/选择文字同一套样式。
+- 下载：GGUF 改为应用级下载器，退出模型市场、页面重建后继续下载并恢复进度；模型加载失败自动降为 512 ctx / 2 线程重试。
 
 ## V5.37 下载重试 / 生图超时 / 聊天恢复
 
