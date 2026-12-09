@@ -1,6 +1,6 @@
 {
-  "version": "5.31",
-  "tag": "v5.31",
-  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.31/QISAI_V5.31.apk",
-  "notes": "QISAI V5.31：换用全新 QISAI 品牌图标，应用启动器、登录页、侧栏、启动图、官网图标与 favicon 全部替换；保留 V5.30 的数据管理/模型市场卡顿修复、本地模型自动加载与删除、公共聊天乐观发送、自绘麦克风、Flux / Turbo / GPT Image 免费生图池、图片/视频接口配置删除与视频深色主题修复。"
+  "version": "5.32",
+  "tag": "v5.32",
+  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.32/QISAI_V5.32.apk",
+  "notes": "QISAI V5.32：修复 TaskRunService 前台服务启动/停止竞态导致的 RemoteServiceException 闪退；用户图片接口连接失败、超时或鉴权失败时自动回退 Flux / Turbo / GPT Image 免费通道，并显示实际通道。保留 V5.31 全新 QISAI 图标，以及 V5.30 的数据管理/模型市场卡顿、本地模型自动加载与删除、公共聊天乐观发送、自绘麦克风、免费生图池、接口配置删除与视频深色主题修复。"
 }
