@@ -1,16 +1,23 @@
-# QISAI V5.32
+# QISAI V5.33
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.32` / versionCode `38`
-- 最新 APK：`QISAI_V5.32.apk`（198,302,901 字节，约 189 MB）
+- versionName：`QISAI_V5.33` / versionCode `39`
+- 最新 APK：`QISAI_V5.33.apk`（198,385,009 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.33 崩溃日志闭环 / 字体切换
+
+- 崩溃日志：未捕获异常时立即写入应用私有 `crash/`、公共 `Download/QISAI_crash/`，并自动复制完整堆栈到剪贴板；已登录时自动上传到私有云仓库 `user/<账号哈希>/log/`，文件名格式为 `yyyy-MM-dd_HH-mm-ss-SSS.log`（年-月-日_时-分-秒-毫秒）。
+- 断网补传：上传失败保留本地 `.log` 与待传标记，下次启动约 2.5 秒后自动补传，成功后写 `.uploaded` 标记避免重复。
+- 字体切换：设置 → 字体，可选「系统字体」或「内置网页字体（QISAI 同款）」；内置官网书法字体 `qisai_web.ttf`，首帧与页面恢复时统一应用，代码/终端等等宽区域保持等宽。
+- 稳定性：保留 V5.32 的 `TaskRunService` 前台服务启动/停止状态机修复，避免 `RemoteServiceException: did not then call Service.startForeground()` 闪退；图片接口失败继续自动回退免费通道。
 
 ## V5.31 新图标 / V5.30 修复
 
