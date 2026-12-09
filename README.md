@@ -5,7 +5,7 @@ Android AI 工作台：对话、真实生图、视频、终端、插件、公共
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
 - versionName：`QISAI_V5.30` / versionCode `36`
-- 最新 APK：`QISAI_V5.30.apk`（198,257,913 字节，约 189 MB）
+- 最新 APK：`QISAI_V5.30.apk`（198,257,865 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
