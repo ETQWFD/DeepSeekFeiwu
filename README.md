@@ -1,16 +1,20 @@
-# QISAI V5.35
+# QISAI V5.36
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.35` / versionCode `41`
-- 最新 APK：`QISAI_V5.35.apk`（198,376,921 字节，约 189 MB）
+- versionName：`QISAI_V5.36` / versionCode `42`
+- 最新 APK：`QISAI_V5.36.apk`（198,376,653 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.36 模型市场显示修复
+
+- 模型市场：未下载的文字模型与图片模型不再显示红色“删除”按钮，只有本地存在文件时才显示；已存在合法文字模型按钮显示“使用”，损坏文件显示“重新下载”。
 
 ## V5.35 生图限流 / 模型下载 / 聊天室修复
 
