@@ -1,16 +1,22 @@
-# QISAI V5.36
+# QISAI V5.37
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.36` / versionCode `42`
-- 最新 APK：`QISAI_V5.36.apk`（198,376,653 字节，约 189 MB）
+- versionName：`QISAI_V5.37` / versionCode `43`
+- 最新 APK：`QISAI_V5.37.apk`（198,377,253 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.37 下载重试 / 生图超时 / 聊天恢复
+
+- 模型下载：失败后“重试”按钮不再保持禁用，成功下载后按钮恢复可点；图片模型下载完成立即出现删除；文字模型未下载时不再显示删除。
+- 免费生图：单次请求 125 秒总超时，某个通道卡住会自动切下一个，不再干等 4 分钟。
+- 公共聊天：发送超过 60 秒自动解除“正在发”状态，轮询恢复，避免聊天室一直不刷新。
 
 ## V5.36 模型市场显示修复
 
