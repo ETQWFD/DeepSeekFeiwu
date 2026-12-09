@@ -1,16 +1,24 @@
-# QISAI V5.34
+# QISAI V5.35
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.34` / versionCode `40`
-- 最新 APK：`QISAI_V5.34.apk`（198,374,513 字节，约 189 MB）
+- versionName：`QISAI_V5.35` / versionCode `41`
+- 最新 APK：`QISAI_V5.35.apk`（198,376,921 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.35 生图限流 / 模型下载 / 聊天室修复
+
+- 免费生图限流：遇到 402/429 读取 `Retry-After`，自动冷却一次（最多约 45 秒）后重试，不再让用户反复发“帮我生成一张”；多张请求串行化，避免自己触发限流。
+- 生图错误提示：限流返回二进制/JPEG 时不再把乱码塞进聊天，改为简洁可读提示；免费通道全部失败时保留“稍后重试/配置自己接口”的明确说明。
+- 本地模型下载：多镜像自动切换；下载中断保留 `.part` 断点续传；完成后校验 GGUF 魔数和文件大小，半截文件/网页错误页不会导入；旧损坏文件点下载会自动重下。
+- 模型加载：本地运行时先校验 GGUF，损坏文件给出“重新下载”提示，不再把 native 的模糊报错直接抛给用户。
+- 公共聊天：GitHub Contents API 读取增加 no-cache 与时间戳，避免“消息已发但聊天室不刷新”；断线后 8–15 秒自动重连，首屏失败可点击重试。
 
 ## V5.34 全量换标 / 崩溃日志闭环 / 字体切换
 
