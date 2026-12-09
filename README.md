@@ -1,19 +1,20 @@
-# QISAI V5.33
+# QISAI V5.34
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.33` / versionCode `39`
-- 最新 APK：`QISAI_V5.33.apk`（198,385,009 字节，约 189 MB）
+- versionName：`QISAI_V5.34` / versionCode `40`
+- 最新 APK：`QISAI_V5.34.apk`（198,374,513 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
 
-## V5.33 崩溃日志闭环 / 字体切换
+## V5.34 全量换标 / 崩溃日志闭环 / 字体切换
 
+- 全量换标：启动器、圆形图标、登录页、侧栏、启动图、关于页、模型列表、官网 header、favicon、apple-touch-icon 全部使用新 QISAI 标志，旧 DeepSeek 鲸鱼图标不再出现在软件内。
 - 崩溃日志：未捕获异常时立即写入应用私有 `crash/`、公共 `Download/QISAI_crash/`，并自动复制完整堆栈到剪贴板；已登录时自动上传到私有云仓库 `user/<账号哈希>/log/`，文件名格式为 `yyyy-MM-dd_HH-mm-ss-SSS.log`（年-月-日_时-分-秒-毫秒）。
 - 断网补传：上传失败保留本地 `.log` 与待传标记，下次启动约 2.5 秒后自动补传，成功后写 `.uploaded` 标记避免重复。
 - 字体切换：设置 → 字体，可选「系统字体」或「内置网页字体（QISAI 同款）」；内置官网书法字体 `qisai_web.ttf`，首帧与页面恢复时统一应用，代码/终端等等宽区域保持等宽。
