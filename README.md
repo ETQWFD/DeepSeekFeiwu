@@ -1,16 +1,23 @@
-# QISAI V5.38
+# QISAI V5.39
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.38` / versionCode `44`
-- 最新 APK：`QISAI_V5.38.apk`（198,373,841 字节，约 189 MB）
+- versionName：`QISAI_V5.39` / versionCode `45`
+- 最新 APK：`QISAI_V5.39.apk`（198,379,413 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.39 本地 GGUF 引擎稳定性
+
+- 加载前校验 GGUF 元数据/分片/视觉投影/参数量/内存上限，32 位机不再把超大模型交给 native 直接崩。
+- nativeLoad 异常中断后进入安全模式，避免下次启动反复闪退；设置 → 本地模型新增“修复本地引擎”。
+- 修复加载失败后 loaded 状态残留，限制单次本地生成预算，减少取消后的卡顿。
+- 保留 V5.38 的 QISAI 身份、侧栏图标、圆角消息菜单、模型默认图标和后台下载修复。
 
 ## V5.38 身份 / 图标 / 菜单 / 后台下载
 
