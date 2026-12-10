@@ -1,16 +1,21 @@
-# QISAI V5.39
+# QISAI V5.40
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.39` / versionCode `45`
-- 最新 APK：`QISAI_V5.39.apk`（198,379,641 字节，约 189 MB）
+- versionName：`QISAI_V5.40` / versionCode `46`
+- 最新 APK：`QISAI_V5.40.apk`（198,379,641 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.40 QQ 群入口更新
+
+- 官网与软件内“加入 QQ 群”统一改为新群 1135492468。
+- 保留 V5.39 本地 GGUF 引擎稳定性修复。
 
 ## V5.39 本地 GGUF 引擎稳定性
 

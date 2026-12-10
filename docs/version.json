@@ -1,6 +1,6 @@
 {
-  "version": "5.39",
-  "tag": "v5.39",
-  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.39/QISAI_V5.39.apk",
-  "notes": "QISAI V5.39：修复本地 GGUF 模型加载/推理时闪退与“引擎损坏”。加载前预检 GGUF 元数据、分片、视觉投影文件、参数量和 32 位内存上限，过大的模型直接给出中文原因而不再交给 native 崩溃；32 位机自动限制上下文与线程数。nativeLoad 异常中断会持久化标记，下次启动进入安全模式，不再自动反复崩；设置 → 本地模型新增“修复本地引擎”，可重置状态并重载，无需清数据或重装。修复加载失败后 Java/native 状态不一致（loaded 标记残留），并限制单次本地生成预算，降低取消后继续跑满导致的卡顿。保留 V5.38 的 QISAI 身份、侧栏图标、圆角消息菜单、模型默认图标和后台下载修复。"
+  "version": "5.40",
+  "tag": "v5.40",
+  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.40/QISAI_V5.40.apk",
+  "notes": "QISAI V5.40：官网与软件内的“加入 QQ 群”入口统一改为新群 1135492468。保留 V5.39 的本地 GGUF 引擎稳定性修复：加载前校验 GGUF 元数据/分片/视觉投影/参数量与 32 位内存上限，异常中断后进入安全模式，设置 → 本地模型可“修复本地引擎”。"
 }
