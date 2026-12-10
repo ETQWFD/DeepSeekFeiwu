@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "abyss-2026-12-11",
+      "enabled": true,
+      "kind": "announcement",
+      "sender": "AbyssSeek 渊索自研模型",
+      "title": "AbyssSeek 渊索自研模型上线预告",
+      "body": "AbyssSeek 渊索自研模型即将接入 QISAI，其他功能保持不变。\n\n当前版本可以正常测试和使用，遇到问题欢迎反馈。\n\n上线后会第一时间公告，敬请期待。",
+      "action": "去反馈",
+      "actionUrl": "http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=eZhypixXwR4fk_fbCo1S7USctcC7CNE-&authKey=N12FK6nOuDwcjr5WdunEKWcnjlrqRFTvYm8IlkGWsSL3pSGFU5%2FMuizheaJd5OfH&noverify=0&group_code=1135492468"
+    }
+  ]
+}

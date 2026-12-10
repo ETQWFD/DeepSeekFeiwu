@@ -1,14 +1,6 @@
 {
-  "version": "5.42",
-  "tag": "v5.42",
-  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.42/QISAI_V5.42.apk",
-  "notes": "QISAI V5.42：新增启动公告，后续会通过公告同步自研 AI 等进展；官网字体改为完整字形覆盖，标题、正文和按钮统一使用上传字体。",
-  "announcement": {
-    "id": "2026-12-10-ai-preview",
-    "enabled": true,
-    "title": "QISAI 自研 AI 即将上线",
-    "body": "QISAI 即将接入自研 AI，其他功能保持不变。\n\n当前版本可以正常测试和使用，遇到问题欢迎反馈。\n\n自研 AI 上线后会第一时间公告，敬请期待。",
-    "action": "去反馈",
-    "actionUrl": "http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=eZhypixXwR4fk_fbCo1S7USctcC7CNE-&authKey=N12FK6nOuDwcjr5WdunEKWcnjlrqRFTvYm8IlkGWsSL3pSGFU5%2FMuizheaJd5OfH&noverify=0&group_code=1135492468"
-  }
+  "version": "5.43",
+  "tag": "v5.43",
+  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.43/QISAI_V5.43.apk",
+  "notes": "QISAI V5.43：公告升级为独立内容源 abyss/feed.json，支持公告与推广两类内容、同一条只弹一次；后台可远程投递，改内容不需要重新发版。"
 }
