@@ -11,6 +11,19 @@
 <link rel="preload" href="assets/fonts/ShaoNZMSJTYXK-site.woff2?v=5.42" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/shots/s5.jpg?v=5.42" as="image">
 <link rel="stylesheet" href="styles.css?v=5.42">
+<script>
+/* GitHub Pages 偶发 503：图片失败时最多重试 3 次，避免首页缺图 */
+addEventListener('error',function(e){
+  var t=e.target;
+  if(!t||t.tagName!=='IMG') return;
+  var n=+(t.dataset.retryImg||0);
+  if(n>=3) return;
+  t.dataset.retryImg=n+1;
+  setTimeout(function(){
+    try{var u=new URL(t.src);u.searchParams.set('r',Date.now());t.src=u.toString();}catch(err){}
+  },250*(n+1));
+},true);
+</script>
 </head>
 <body>
 <div class="aurora" aria-hidden="true"></div>
@@ -108,15 +121,5 @@
   <span>© 2026 QISAI团队 · ETC</span>
   <span>MIT License</span>
 </footer>
-<script>
-/* GitHub Pages 偶发 503：图片加载失败时换一个 query 重试一次 */
-document.querySelectorAll('img').forEach(function(img){
-  img.addEventListener('error',function(){
-    if(img.dataset.retryImg) return;
-    img.dataset.retryImg='1';
-    try{var u=new URL(img.src);u.searchParams.set('retry',Date.now());img.src=u.toString();}catch(e){}
-  });
-});
-</script>
 </body>
 </html>
