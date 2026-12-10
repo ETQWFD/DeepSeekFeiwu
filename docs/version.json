@@ -1,6 +1,14 @@
 {
-  "version": "5.41",
-  "tag": "v5.41",
-  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.41/QISAI_V5.41.apk",
-  "notes": "QISAI V5.41：底部新增“拍题答疑 / AI 创作 / 录音转写”快捷条；拍题支持拍照或相册选卷，按单选/多选/判断/填空自动作答，并对视觉网关 503 自动重试一次；免费生图加入中文提示词英文改写与画质增强；模型下载改为前台服务，退出模型市场或锁屏后仍继续下载。"
+  "version": "5.42",
+  "tag": "v5.42",
+  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.42/QISAI_V5.42.apk",
+  "notes": "QISAI V5.42：新增启动公告，后续会通过公告同步自研 AI 等进展；官网字体改为完整字形覆盖，标题、正文和按钮统一使用上传字体。",
+  "announcement": {
+    "id": "2026-12-10-ai-preview",
+    "enabled": true,
+    "title": "QISAI 自研 AI 即将上线",
+    "body": "QISAI 即将接入自研 AI，其他功能保持不变。\n\n现在就可以测试和使用，遇到问题欢迎反馈。\n\n敬请期待。",
+    "action": "去反馈",
+    "actionUrl": "http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=eZhypixXwR4fk_fbCo1S7USctcC7CNE-&authKey=N12FK6nOuDwcjr5WdunEKWcnjlrqRFTvYm8IlkGWsSL3pSGFU5%2FMuizheaJd5OfH&noverify=0&group_code=1135492468"
+  }
 }
