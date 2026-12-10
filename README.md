@@ -1,16 +1,24 @@
-# QISAI V5.40
+# QISAI V5.41
 
 Android AI 工作台：对话、真实生图、视频、终端、插件、公共聊天与本地 GGUF 模型。
 
 - 应用名：**QISAI**
 - package：`com.shuochen`（保持升级兼容）
-- versionName：`QISAI_V5.40` / versionCode `46`
-- 最新 APK：`QISAI_V5.40.apk`（198,379,641 字节，约 189 MB）
+- versionName：`QISAI_V5.41` / versionCode `47`
+- 最新 APK：`QISAI_V5.41.apk`（198,384,869 字节，约 189 MB）
 - Release：https://github.com/ETQWFD/QISAI/releases/latest
 - 官网：https://etqwfd.github.io/QISAI/
 - 云仓库：https://github.com/ETQWFD/QISAI-Cloud
 - 社区仓库：https://github.com/ETQWFD/QISAI-Community
 - 媒体仓库：https://github.com/ETQWFD/QISAI-Media
+
+## V5.41 拍题答疑与免费生图增强
+
+- 底部输入栏新增「拍题答疑 / AI 创作 / 录音转写」三个快捷入口。
+- 拍题答疑支持拍照或相册选试卷，自动判断单选、多选、判断、填空，先分析再给答案与题号汇总表。
+- 拍题图片控制在约 1.2MB，避免视觉网关因请求体过大返回 503。
+- 免费生图新增中文提示词英文改写、动漫/写实/通用画质标签与 1024 级源图，再走原有 8K 放大。
+- 模型下载接入前台服务：退出模型市场、切后台或锁屏后继续下载，重新进入可恢复进度。
 
 ## V5.40 QQ 群入口更新
 

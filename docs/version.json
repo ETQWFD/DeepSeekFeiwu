@@ -1,6 +1,6 @@
 {
-  "version": "5.40",
-  "tag": "v5.40",
-  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.40/QISAI_V5.40.apk",
-  "notes": "QISAI V5.40：官网与软件内的“加入 QQ 群”入口统一改为新群 1135492468。保留 V5.39 的本地 GGUF 引擎稳定性修复：加载前校验 GGUF 元数据/分片/视觉投影/参数量与 32 位内存上限，异常中断后进入安全模式，设置 → 本地模型可“修复本地引擎”。"
+  "version": "5.41",
+  "tag": "v5.41",
+  "apk": "https://github.com/ETQWFD/QISAI/releases/download/v5.41/QISAI_V5.41.apk",
+  "notes": "QISAI V5.41：底部新增“拍题答疑 / AI 创作 / 录音转写”快捷条；拍题支持拍照或相册选卷，按单选/多选/判断/填空自动作答；免费生图加入中文提示词英文改写与画质增强；模型下载改为前台服务，退出模型市场或锁屏后仍继续下载。"
 }
